@@ -1,11 +1,11 @@
 # Deploys the Free Nitro Emoji landing page and install script in /site to Surge.
 #
 # Required repository secret (Settings -> Secrets and variables -> Actions):
-#   SURGE_TOKEN - token from `surge tokens add --domain dnf.sgdev.is-a.bot`.
+#   SURGE_TOKEN - token from `surge tokens add --domain dfn.sgdev.is-a.bot`.
 #                 Never put the token in this file or anywhere in the repo.
 #
-# The custom domain dnf.sgdev.is-a.bot must also have DNS pointed at Surge:
-#   CNAME  dnf  geo.surge.world
+# The custom domain dfn.sgdev.is-a.bot must also have DNS pointed at Surge:
+#   CNAME  dfn  geo.surge.world
 name: Deploy site to Surge
 
 on:
@@ -19,7 +19,7 @@ on:
       domain:
         description: "Surge domain to publish to"
         required: true
-        default: "dnf.sgdev.is-a.bot"
+        default: "dfn.sgdev.is-a.bot"
 
 permissions:
   contents: read
@@ -32,7 +32,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      SURGE_DOMAIN: ${{ github.event.inputs.domain || 'dnf.sgdev.is-a.bot' }}
+      SURGE_DOMAIN: ${{ github.event.inputs.domain || 'dfn.sgdev.is-a.bot' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -89,8 +89,8 @@ jobs:
             echo "Live: https://$SURGE_DOMAIN/"
             echo "- Live: https://$SURGE_DOMAIN/" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::Published to Surge, but https://$SURGE_DOMAIN/ is not reachable yet. Point the DNS CNAME for dnf at geo.surge.world, then run this workflow again."
-            echo "- Not live yet: add DNS CNAME \`dnf\` -> \`geo.surge.world\` and re-run." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Published to Surge, but https://$SURGE_DOMAIN/ is not reachable yet. Point the DNS CNAME for dfn at geo.surge.world, then run this workflow again."
+            echo "- Not live yet: add DNS CNAME \`dfn\` -> \`geo.surge.world\` and re-run." >> "$GITHUB_STEP_SUMMARY"
           fi
           if curl -fsS --retry 6 --retry-delay 5 --retry-all-errors "https://$SURGE_DOMAIN/install.ps1" | grep -q "Free Nitro Emoji Hook"; then
             echo "Installer live: https://$SURGE_DOMAIN/install.ps1"

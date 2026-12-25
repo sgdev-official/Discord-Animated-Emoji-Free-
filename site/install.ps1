@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   One-line install:
-    irm https://dnf.sgdev.is-a.bot/install.ps1 | iex
+    irm https://dfn.sgdev.is-a.bot/install.ps1 | iex
 
   Downloads the latest portable exe and SHA256SUMS.txt from GitHub Releases,
   verifies the checksum, installs to %LOCALAPPDATA%\Programs\FreeNitroEmoji,
@@ -41,7 +41,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $script:Repo = 'sgdev-official/discord-free-nitro-anemated-emoji'
-$script:Site = 'https://dnf.sgdev.is-a.bot'
+$script:Site = 'https://dfn.sgdev.is-a.bot'
 $script:AssetName = 'free-nitro-hook-windows-x64.exe'
 $script:InstalledName = 'free-nitro-hook.exe'
 $script:ShortcutName = 'Free Nitro Emoji Hook.lnk'
@@ -242,7 +242,7 @@ function Install-Hook {
       $startDir = Get-StartMenuDir
       New-Item -ItemType Directory -Path $startDir -Force | Out-Null
       New-ShortcutFile -LnkPath (Join-Path $startDir $script:ShortcutName) -TargetPath $script:InstalledExe -Description 'Launch Free Nitro Emoji Hook (keep its window open; Ctrl+C restores Discord)' -IconPath $script:InstalledExe
-      $uninstallArgs = '-NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing ''https://dnf.sgdev.is-a.bot/install.ps1'').Content)) -Uninstall"'
+      $uninstallArgs = '-NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing ''https://dfn.sgdev.is-a.bot/install.ps1'').Content)) -Uninstall"'
       New-ShortcutFile -LnkPath (Join-Path $startDir 'Uninstall Free Nitro Emoji Hook.lnk') -TargetPath 'powershell.exe' -Arguments $uninstallArgs -Description 'Uninstall Free Nitro Emoji Hook' -IconPath $script:InstalledExe
       $desktop = Get-DesktopDir
       if (Test-Path -LiteralPath $desktop) {

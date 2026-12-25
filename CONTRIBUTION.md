@@ -150,10 +150,10 @@ Do not reuse a tag: bump the version and create a new tag instead. Release workf
 
 ## Site and installer deployment
 
-`site/` is the static landing page plus `install.ps1` served at **https://dnf.sgdev.is-a.bot** and published to Surge by `.github/workflows/deploy-site.yml` on every push to `main` that touches `site/` (or by manual `workflow_dispatch`).
+`site/` is the static landing page plus `install.ps1` served at **https://dfn.sgdev.is-a.bot** and published to Surge by `.github/workflows/deploy-site.yml` on every push to `main` that touches `site/` (or by manual `workflow_dispatch`).
 
-- The Surge token is stored only as the repository secret **`SURGE_TOKEN`** (`Settings → Secrets and variables → Actions`). Never commit it, print it, or pass it to pull requests from forks. A domain-scoped token (`surge tokens add --domain dnf.sgdev.is-a.bot -m "github actions"`) limits the blast radius; revoke and re-mint it with `surge tokens rem` if it leaks.
-- DNS for `dnf.sgdev.is-a.bot` lives at the registrar/nameserver (Hurricane Electric for `sgdev.is-a.bot`), not in this repo. Add: `CNAME dnf → geo.surge.world`. `site/CNAME` records the domain for tooling and is checked by the workflow.
+- The Surge token is stored only as the repository secret **`SURGE_TOKEN`** (`Settings → Secrets and variables → Actions`). Never commit it, print it, or pass it to pull requests from forks. A domain-scoped token (`surge tokens add --domain dfn.sgdev.is-a.bot -m "github actions"`) limits the blast radius; revoke and re-mint it with `surge tokens rem` if it leaks.
+- DNS for `dfn.sgdev.is-a.bot` lives at the registrar/nameserver (Hurricane Electric for `sgdev.is-a.bot`), not in this repo. Add: `CNAME dfn → geo.surge.world`. `site/CNAME` records the domain for tooling and is checked by the workflow.
 - If the live check warns that the domain is unreachable, publish still succeeded on Surge; fix DNS and re-run the workflow.
 - To test the installer without launching Discord: `powershell -File site/install.ps1 -InstallDir <temp-dir> -NoShortcuts -NoLaunch`, then `-Uninstall -NoRestore` on the same directory.
 
