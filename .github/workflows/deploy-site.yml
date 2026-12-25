@@ -1,13 +1,11 @@
-<!----
-  Deploys the Free Nitro Emoji landing page and install script in /site to Surge.
-
-  Required repository secret (Settings -> Secrets and variables -> Actions):
-    SURGE_TOKEN  - token from `surge tokens add --domain dnf.sgdev.is-a.bot`
-                   Never put the token in this file or anywhere in the repo.
-
-  The custom domain dnf.sgdev.is-a.bot must also have DNS pointed at Surge:
-    CNAME  dnf  geo.surge.world
--->
+# Deploys the Free Nitro Emoji landing page and install script in /site to Surge.
+#
+# Required repository secret (Settings -> Secrets and variables -> Actions):
+#   SURGE_TOKEN - token from `surge tokens add --domain dnf.sgdev.is-a.bot`.
+#                 Never put the token in this file or anywhere in the repo.
+#
+# The custom domain dnf.sgdev.is-a.bot must also have DNS pointed at Surge:
+#   CNAME  dnf  geo.surge.world
 name: Deploy site to Surge
 
 on:
