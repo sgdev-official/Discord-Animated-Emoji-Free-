@@ -1,6 +1,6 @@
 [package]
 name = "free-nitro-hook"
-version = "0.1.0"
+version = "0.1.2"
 edition = "2021"
 description = "Adds a happy-face Free Nitro Emoji picker next to the Discord composer buttons"
 license = "MIT"

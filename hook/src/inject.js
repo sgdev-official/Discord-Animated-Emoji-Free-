@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var DATA = __IC_EMOJI_DATA__;
-  var VERSION = '1.0.0';
+  var VERSION = '1.0.2';
   var NS = '__freeNitroEmojiHook';
   var ATTR = 'data-ic-hook-btn';
   var VAULT = 'https://imageclipboard-vault.surge.sh';
@@ -52,11 +52,13 @@
   var state = {
     open: false, filter: 'animated', pack: -1, query: '',
     list: [], rendered: 0,
+    autoSend: store().autoSend !== false,
     favs: loadList(FAV_KEY), recent: loadList(RECENT_KEY)
   };
 
   var btnRef = null, host = null, shadow = null, panel = null, grid = null, searchInput = null,
-      packSelect = null, backdrop = null, countEl = null, emptyEl = null, toastEl = null;
+      packSelect = null, backdrop = null, countEl = null, emptyEl = null, toastEl = null,
+      autoBtn = null, hintEl = null;
   var toastTimer = 0, scanTimer = 0, observer = null;
   var prevStyle = null, prevBodyObserver = null;
 
@@ -112,12 +114,12 @@
 .search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:13.5px;padding:0}
 .search input::placeholder{color:#7c82a6}
 .search kbd{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:10.5px;color:#8b91b5;border:1px solid rgba(255,255,255,.14);border-radius:5px;padding:1px 6px;background:rgba(255,255,255,.04)}
-.filters{display:flex;align-items:center;gap:8px}
-.chips{display:flex;gap:5px;flex:1;min-width:0}
-.chip{border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035);color:#b8bedc;font:inherit;font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
+.filters{display:flex;flex-direction:column;align-items:stretch;gap:7px}
+.chips{display:flex;gap:5px;width:100%;min-width:0;flex-wrap:nowrap}
+.chip{border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035);color:#b8bedc;font:inherit;font-size:12px;font-weight:600;padding:5px 9px;border-radius:999px;cursor:pointer;white-space:nowrap;flex:none;transition:background .12s,color .12s,border-color .12s}
 .chip:hover{background:rgba(255,255,255,.09);color:#fff}
 .chip.on{color:#0b0d1a;border-color:transparent;background:linear-gradient(135deg,#fde68a,#f9a8d4 48%,#a5b4fc)}
-.pack-select{flex:none;max-width:126px;height:28px;padding:0 6px;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:rgba(15,17,36,.92);color:#cfd4ef;font:inherit;font-size:12px;cursor:pointer}
+.pack-select{display:block;width:100%;max-width:none;height:30px;padding:0 8px;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:rgba(15,17,36,.92);color:#cfd4ef;font:inherit;font-size:12px;cursor:pointer}
 .pack-select:disabled{opacity:.45;cursor:default}
 .chip:focus-visible,.tile:focus-visible,.icon-btn:focus-visible,.vault:focus-visible,.pack-select:focus-visible{outline:2px solid #a78bfa;outline-offset:2px}
 .grid-wrap{position:relative;flex:1;min-height:0;margin:0 6px}
@@ -139,9 +141,17 @@
 .empty{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;color:#9aa1c4;font-size:13px;gap:4px}
 .empty.show{display:flex}
 .empty b{color:#e6e8ff;font-size:14px}
-.foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 16px 11px;border-top:1px solid rgba(255,255,255,.07);font-size:11px;color:#8b91b5}
-.foot .count{font-weight:600;color:#b8bedc;white-space:nowrap}
-.foot .hint{text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px 11px;border-top:1px solid rgba(255,255,255,.07);font-size:11px;color:#8b91b5}
+.foot .count{font-weight:600;color:#b8bedc;white-space:nowrap;flex:none}
+.foot .hint{flex:1 1 auto;min-width:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.auto{display:inline-flex;align-items:center;gap:6px;flex:none;font:inherit;font-weight:600;color:#b8bedc;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:4px 8px 4px 5px;cursor:pointer;white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
+.auto:hover{color:#fff;background:rgba(255,255,255,.09)}
+.auto .knob{position:relative;width:22px;height:12px;border-radius:999px;background:rgba(255,255,255,.2);transition:background .12s;flex:none}
+.auto .knob::after{content:"";position:absolute;left:1px;top:1px;width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.4);transition:transform .14s ease}
+.auto.on{color:#fff;border-color:rgba(167,139,250,.55);background:rgba(129,140,248,.2)}
+.auto.on .knob{background:linear-gradient(135deg,#fbbf24,#f472b6 50%,#818cf8)}
+.auto.on .knob::after{transform:translateX(10px)}
+.auto:focus-visible{outline:2px solid #a78bfa;outline-offset:2px}
 .toast{position:absolute;left:50%;bottom:46px;transform:translate(-50%,8px);opacity:0;pointer-events:none;padding:7px 13px;border-radius:999px;font-size:12px;font-weight:600;color:#0b0d1a;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;background:linear-gradient(135deg,#fde68a,#f9a8d4 48%,#a5b4fc);box-shadow:0 10px 30px rgba(0,0,0,.45);transition:opacity .16s ease,transform .16s ease;z-index:5}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 `;
@@ -181,7 +191,8 @@
   </div>
   <footer class="foot">
     <span class="count"></span>
-    <span class="hint">Click inserts · Shift-click copies · Esc closes</span>
+    <button class="auto on" type="button" role="switch" aria-checked="true" aria-label="Auto-send emojis" title="Send the link automatically when the message box is empty"><span class="knob"></span>Auto-send</button>
+    <span class="hint">Click sends · Shift-click copies</span>
   </footer>
   <div class="toast" role="status" aria-live="polite"></div>
 </div>`;
@@ -207,6 +218,9 @@
     countEl = shadow.querySelector('.foot .count');
     emptyEl = shadow.querySelector('.empty');
     toastEl = shadow.querySelector('.toast');
+    autoBtn = shadow.querySelector('.auto');
+    hintEl = shadow.querySelector('.foot .hint');
+    refreshAuto();
 
     var opts = '<option value="-1">All packs</option>';
     DATA.packs.forEach(function (p, pi) {
@@ -223,6 +237,12 @@
     });
     shadow.querySelector('.close').addEventListener('click', function () { closePicker(true); });
     backdrop.addEventListener('click', function () { closePicker(false); });
+    autoBtn.addEventListener('click', function () {
+      state.autoSend = !state.autoSend;
+      store().autoSend = state.autoSend;
+      refreshAuto();
+      toast(state.autoSend ? 'Auto-send on — click an emoji to post it' : 'Auto-send off — click inserts in the message box');
+    });
     searchInput.addEventListener('input', function () { state.query = searchInput.value; render(true); });
     shadow.querySelectorAll('.chip').forEach(function (chip) {
       chip.addEventListener('click', function () {
@@ -257,6 +277,16 @@
       copyText(urls[Number(tile.getAttribute('data-idx'))]).then(function () { toast('Link copied to clipboard'); });
     });
     window.addEventListener('resize', function () { if (state.open) positionPanel(); });
+  }
+
+  function refreshAuto() {
+    if (!autoBtn) return;
+    autoBtn.classList.toggle('on', !!state.autoSend);
+    autoBtn.setAttribute('aria-checked', state.autoSend ? 'true' : 'false');
+    autoBtn.title = state.autoSend
+      ? 'Auto-send on: clicking an emoji posts the link when the message box is empty'
+      : 'Auto-send off: clicking an emoji inserts the link, press Enter to send';
+    if (hintEl) hintEl.textContent = state.autoSend ? 'Click sends · Shift-click copies' : 'Click inserts · Shift-click copies';
   }
 
   function refreshChips() {
@@ -428,20 +458,36 @@
     });
   }
 
+  // Discord has more than one Slate editor (the channel-search box in the
+  // header is also a contenteditable Slate editor), so only accept the chat
+  // composer: the visible Slate textbox inside the message form.
   function findEditor() {
-    var lists = document.querySelectorAll('[data-slate-editor="true"][contenteditable="true"]');
-    for (var i = 0; i < lists.length; i++) if (lists[i].getClientRects().length) return lists[i];
-    var boxes = document.querySelectorAll('[role="textbox"][contenteditable="true"]');
+    var eds = document.querySelectorAll('[data-slate-editor="true"][contenteditable="true"]');
+    var fallback = null;
+    for (var i = 0; i < eds.length; i++) {
+      var ed = eds[i];
+      if (!ed.getClientRects().length) continue;
+      var label = ed.getAttribute('aria-label') || '';
+      if (ed.closest('form') && (label.indexOf('Message') === 0 || ed.getAttribute('role') === 'textbox')) return ed;
+      if (!fallback && ed.closest('form')) fallback = ed;
+    }
+    if (fallback) return fallback;
+    var boxes = document.querySelectorAll('[data-slate-editor="true"][role="textbox"]');
     for (var j = 0; j < boxes.length; j++) if (boxes[j].getClientRects().length) return boxes[j];
     return null;
   }
 
-  // Drop the link at the end of the current message. execCommand('insertText')
-  // goes through Slate's beforeinput handling, so Discord's editor state stays
-  // in sync (unlike setting textContent).
+  function plainText(el) {
+    return ((el && el.textContent) || '').replace(/[\uFEFF\u200B]/g, '').trim();
+  }
+
+  // Drop the link at the end of the current message. A paste event is how
+  // Discord's Slate composer accepts outside text: it updates Slate's own
+  // state, whereas execCommand('insertText') only changes the DOM (the next
+  // keystroke or Enter then ignores / wipes it).
   function insertIntoComposer(text) {
     var ed = findEditor();
-    if (!ed) return false;
+    if (!ed) return null;
     try {
       ed.focus();
       var sel = window.getSelection();
@@ -450,14 +496,64 @@
       range.collapse(false);
       sel.removeAllRanges();
       sel.addRange(range);
-      return document.execCommand('insertText', false, text);
+      var ok = false;
+      try {
+        var dt = new DataTransfer();
+        dt.setData('text/plain', text);
+        var ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+        ed.dispatchEvent(ev);
+        ok = ev.defaultPrevented || plainText(ed).indexOf(text) >= 0;
+      } catch (e) { ok = false; }
+      if (!ok) ok = document.execCommand('insertText', false, text);
+      return ok ? ed : null;
+    } catch (e) { return null; }
+  }
+
+  // Send the typed message the way the Enter key does. Discord's Slate
+  // composer listens for keydown, so a bubbling synthetic Enter is enough.
+  function sendComposer(ed) {
+    try {
+      ed.focus();
+      var init = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true };
+      var mk = function (type) {
+        var ev = new KeyboardEvent(type, init);
+        try { Object.defineProperty(ev, 'keyCode', { get: function () { return 13; } }); } catch (e) {}
+        try { Object.defineProperty(ev, 'which', { get: function () { return 13; } }); } catch (e) {}
+        return ev;
+      };
+      ed.dispatchEvent(mk('keydown'));
+      ed.dispatchEvent(mk('keypress'));
+      ed.dispatchEvent(mk('keyup'));
+      return true;
     } catch (e) { return false; }
   }
 
   function pick(url, copyOnly) {
     pushRecent(url);
-    if (!copyOnly && insertIntoComposer(url)) {
-      toast('Inserted into your message — press Enter to send');
+    var ed = copyOnly ? null : findEditor();
+    var hadDraft = ed ? plainText(ed).length > 0 : false;
+    if (ed && insertIntoComposer(url)) {
+      if (state.autoSend && !hadDraft) {
+        // Give Slate a beat to commit the pasted link, then press Enter the
+        // way a keyboard would. (A synthetic Enter is ignored while Slate's
+        // value is still empty, so the order matters.)
+        setTimeout(function () {
+          var cur = findEditor();
+          if (!cur || plainText(cur).indexOf(url) < 0) return; // link is already gone
+          sendComposer(cur);
+          toast('Sent to chat ✨');
+          // If Discord ignored the Enter, the link is still sitting in the
+          // message box — say so rather than claiming it was sent.
+          setTimeout(function () {
+            var after = findEditor();
+            if (after && plainText(after).indexOf(url) >= 0) toast('Inserted into your message — press Enter to send');
+          }, 400);
+        }, 70);
+      } else {
+        toast(hadDraft
+          ? 'Added to your message — press Enter to send'
+          : 'Inserted into your message — press Enter to send');
+      }
       return;
     }
     copyText(url).then(function (ok) {
@@ -632,7 +728,7 @@
     var st = document.getElementById('ic-hook-style');
     if (st) st.remove();
     if (host) { try { host.remove(); } catch (e) {} }
-    host = shadow = panel = grid = searchInput = packSelect = backdrop = countEl = emptyEl = toastEl = null;
+    host = shadow = panel = grid = searchInput = packSelect = backdrop = countEl = emptyEl = toastEl = autoBtn = hintEl = null;
     btnRef = null;
     state.open = false;
   }

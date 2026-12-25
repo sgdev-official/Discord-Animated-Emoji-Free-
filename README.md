@@ -1,6 +1,6 @@
 # Free Nitro Emoji — Discord button hook + ImageClipboard Vault
 
-A tiny **Rust hook for the Discord desktop app** that puts a happy-face button at the end of the message composer toolbar, right beside the **GIF / Sticker / Emoji / Apps** buttons. Click it and a glassy emoji picker opens with **8,241 emojis (1,979 animated)** from 33 packs. Picking one drops the emoji's direct image link into your message, so anyone can send animated / server emojis **without Nitro**.
+A tiny **Rust hook for the Discord desktop app** that puts a happy-face button at the end of the message composer toolbar, right beside the **GIF / Sticker / Emoji / Apps** buttons. Click it and a glassy emoji picker opens with **8,241 emojis (1,979 animated)** from 33 packs. Picking one pastes the emoji's direct image link into the chat and (with Auto-send on and an empty box) posts it for you — so anyone can send animated / server emojis **without Nitro**.
 
 The repo also ships the full **ImageClipboard Vault** web app (the original imageclipboard.com experience rebuilt with a new UI) in [`web/`](web/) — live at **https://imageclipboard-vault.surge.sh**.
 
@@ -26,7 +26,7 @@ discord-free-nitro-anemated-emoji/
    - If Discord isn't running with the debug port, the hook restarts it with `--remote-debugging-port=9222` automatically (it can't reuse an already-open Discord, because Discord only honours launch flags on first start). Unsent text in the composer may be lost, so send it first.
    - If Discord is already listening, it just attaches.
 3. Look at the bottom-right of the message box: a **happy-face button** sits after the Apps button.
-4. Click it, pick an emoji — the link lands in your message. Press **Enter** to send it.
+4. Click it and pick an emoji — with **Auto-send** on (the default) the link is pasted into the chat and sent straight away, so the emoji posts without pressing Enter. If you already typed a draft, the link is appended to it and you press **Enter** yourself; flip **Auto-send** off in the picker footer to only insert the link.
 
 Keep the hook window open: it re-injects the button every time Discord reloads its UI. Closing the hook does **not** remove the button; it keeps working until Discord next reloads. To pull it out immediately, run `free-nitro-hook --remove` (works even while another hook window is still open — that instance backs off until you start a fresh hook).
 
@@ -48,8 +48,9 @@ Manual launch (any OS): start Discord with `--remote-debugging-port=9222 --remot
 - **✦ Animated** (default) — every `.gif` emoji across all packs (1,979).
 - **All** — everything (8,241). **★ Favourites** and **Recent** live in the picker's in-page store for the current Discord session (Discord's renderer does not expose `localStorage`).
 - **Pack dropdown** — pick one of the 33 packs; **search** matches pack names and emoji IDs; the list is paged while you scroll so even "All" stays snappy.
-- **Click** a tile → its direct link is inserted at the end of the message box via Slate-aware `execCommand('insertText')` (the composer keeps working normally). **Shift-click** or **right-click** copies the link instead. Hover a tile and hit the **star** to favourite it.
-- No chat box open? The link goes to your clipboard with a hint instead.
+- **Click** a tile → the link is pasted into the chat message box (Slate-aware paste, so typing/Enter keep working). With **Auto-send** on and an empty message box, the picker also presses Enter for you and the emoji is posted instantly. With a draft already in the box, the link is appended and nothing is sent until you press Enter. **Shift-click** or **right-click** copies the link instead. Hover a tile and hit the **star** to favourite it.
+- **Auto-send** toggle (picker footer, on by default) — off means a click only inserts the link into the message box. The setting lives in the same in-page store as favourites.
+- No chat box open (e.g. you're viewing a channel list)? The link goes to your clipboard with a hint instead.
 - **Esc** or clicking outside closes the panel; **Vault ↗** opens the full web vault in your browser.
 - Animated tiles get a tiny gradient dot; broken/deleted emojis fall back to a 🖼 placeholder. The picker lives in a shadow root so Discord's CSS and ours never clash.
 
@@ -68,7 +69,8 @@ injector (inside Discord's renderer)
    └─ the picker is fully self-contained (data embedded), so it even works if the hook is closed
 ```
 
-- No Discord files are patched, no token is read, and **the hook never sends messages** — it only inserts text into the composer like a clipboard paste. You press Enter.
+- No Discord files are patched and no token is read. The picker inserts the link the way a paste does (it dispatches a `paste` `ClipboardEvent` with `text/plain` to the chat composer) — `execCommand('insertText')` is not enough because it only changes the DOM, not Slate's state, and the next keystroke or Enter would wipe it. With Auto-send on and an empty box, the picker then dispatches an Enter keydown to post it. The link text is appended to any draft you already have, and nothing is sent in that case until you press Enter.
+- Discord's renderer has more than one Slate editor (the channel search box in the header is one too), so the picker only targets the visible editor inside the message `form` (`aria-label="Message …"`).
 - The "free Nitro" trick is the same as ImageClipboard: a Discord CDN emoji URL pasted into chat unfurls as the emoji image; animated `.gif` URLs animate for everyone.
 - Emoji index is embedded in the binary at compile time (`include_str!`) — the hook makes **no network requests**.
 
@@ -108,5 +110,6 @@ See [`web/README.md`](web/README.md) for the full feature list.
 
 - Uses Discord's remote-debugging port; anyone with local access to that port can control the client, so close Discord or stop the hook when you don't need it. On Windows, local Chrome/Edge processes can also connect to an open debugging port, so use this on a machine you trust.
 - Not affiliated with or endorsed by Discord. Client modification may be against Discord's Terms of Service — use at your own risk.
+- **Auto-send is on by default**: clicking an emoji with an empty message box posts the link immediately. If you have a draft in the box, the link is only appended. Toggle **Auto-send** off in the footer to always insert without sending.
 - A handful of emojis in the upstream data set were deleted from Discord's CDN; those tiles show the fallback placeholder.
 - The web vault and picker data come from the MIT-licensed [BibiClover/imageclipboard](https://github.com/BibiClover/imageclipboard); the hook, picker UI and vault UI are original. MIT — see [LICENSE](LICENSE).
