@@ -4,6 +4,8 @@ A tiny **Rust hook for the Discord desktop app** that puts a happy-face button a
 
 The repo also ships the full **ImageClipboard Vault** web app (the original imageclipboard.com experience rebuilt with a new UI) in [`web/`](web/) — live at **https://imageclipboard-vault.surge.sh**.
 
+Landing page and one-line Windows installer: **https://dnf.sgdev.is-a.bot** · installer: **https://dnf.sgdev.is-a.bot/install.ps1** (static files in [`site/`](site/), deployed to Surge by `.github/workflows/deploy-site.yml`).
+
 ```
 discord-free-nitro-anemated-emoji/
 ├─ hook/                   Rust hook (Windows x64 binary, ~0.8 MB)
@@ -14,8 +16,10 @@ discord-free-nitro-anemated-emoji/
 │  ├─ dist/free-nitro-hook.exe prebuilt release binary
 │  └─ Cargo.toml / Cargo.lock
 ├─ web/                    ImageClipboard Vault static site
+├─ site/                   landing page + install.ps1 for dnf.sgdev.is-a.bot
 ├─ .github/workflows/build.yml     CI: builds the hook on Windows and uploads the exe
 ├─ .github/workflows/release.yml   CD: on a v* tag, publishes a GitHub Release with the portable exe
+├─ .github/workflows/deploy-site.yml CD: publishes site/ to Surge (uses the SURGE_TOKEN secret)
 ├─ ARCH.md                 architecture and security model
 ├─ BUG-FIX.md              root cause + verification log for fixed bugs
 ├─ ACCESSIBILITY.md        accessibility status, known gaps and roadmap
@@ -25,6 +29,16 @@ discord-free-nitro-anemated-emoji/
 ```
 
 ## Quick start (Windows)
+
+**One-line installer** (PowerShell — no admin rights):
+
+```powershell
+irm https://dnf.sgdev.is-a.bot/install.ps1 | iex
+```
+
+It downloads the latest portable exe and `SHA256SUMS.txt` from GitHub Releases, verifies the SHA-256 checksum, installs to `%LOCALAPPDATA%\Programs\FreeNitroEmoji`, creates Start Menu / Desktop shortcuts, and launches the hook. The first launch restarts Discord, so send any unsent draft first. Re-run it to update; uninstall with `install.ps1 -Uninstall` (from the Start Menu shortcut). Read the script before running: https://dnf.sgdev.is-a.bot/install.ps1
+
+Prefer a manual install?
 
 1. **[Download the portable exe](https://github.com/sgdev-official/discord-free-nitro-anemated-emoji/releases/latest)** from GitHub Releases (`free-nitro-hook-windows-x64.exe`, with a `SHA256SUMS.txt` checksum). No installer — it's a single portable `.exe` you can keep in any folder. Or build/grab `hook/dist/free-nitro-hook.exe`, or the artifact from the latest GitHub Actions run. The binary is unsigned, so SmartScreen may ask you to choose **More info → Run anyway**.
 2. Double-click it (or run `free-nitro-hook.exe` in a terminal).

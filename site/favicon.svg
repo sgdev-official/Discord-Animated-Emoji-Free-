@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="g" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fbbf24"/><stop offset=".48" stop-color="#f472b6"/><stop offset="1" stop-color="#818cf8"/>
+    </linearGradient>
+    <radialGradient id="bg" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(48 8) rotate(130) scale(78)">
+      <stop stop-color="#232750"/><stop offset="1" stop-color="#0b0d1c"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <rect x=".75" y=".75" width="62.5" height="62.5" rx="15.25" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1.5"/>
+  <circle cx="31" cy="34" r="19" fill="none" stroke="url(#g)" stroke-width="4.2"/>
+  <path d="M22.5 30c1.1-1.9 3-1.9 4.1 0M35.5 30c1.1-1.9 3-1.9 4.1 0" fill="none" stroke="url(#g)" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M22.2 38.5c1.9 3.8 4.7 5.7 7.8 5.7s5.9-1.9 7.8-5.7" fill="none" stroke="url(#g)" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M50 9l1.6 3.9L55.5 14.5l-3.9 1.6L50 20l-1.6-3.9L44.5 14.5l3.9-1.6z" fill="#fde68a"/>
+</svg>

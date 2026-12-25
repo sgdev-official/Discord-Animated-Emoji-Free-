@@ -1,0 +1,101 @@
+<!----
+  Deploys the Free Nitro Emoji landing page and install script in /site to Surge.
+
+  Required repository secret (Settings -> Secrets and variables -> Actions):
+    SURGE_TOKEN  - token from `surge tokens add --domain dnf.sgdev.is-a.bot`
+                   Never put the token in this file or anywhere in the repo.
+
+  The custom domain dnf.sgdev.is-a.bot must also have DNS pointed at Surge:
+    CNAME  dnf  geo.surge.world
+-->
+name: Deploy site to Surge
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/deploy-site.yml"
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: "Surge domain to publish to"
+        required: true
+        default: "dnf.sgdev.is-a.bot"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: surge-deploy-main
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SURGE_DOMAIN: ${{ github.event.inputs.domain || 'dnf.sgdev.is-a.bot' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify SURGE_TOKEN secret is set
+        env:
+          SURGE_TOKEN: ${{ secrets.SURGE_TOKEN }}
+        run: |
+          if [ -z "$SURGE_TOKEN" ]; then
+            echo "::error::Repository secret SURGE_TOKEN is missing. Add it in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Check site files
+        run: |
+          test -f site/index.html
+          test -f site/install.ps1
+          test -f site/CNAME
+          test "$(tr -d '\r\n' < site/CNAME)" = "$SURGE_DOMAIN"
+
+      - name: Validate install.ps1 syntax
+        shell: pwsh
+        run: |
+          $errs = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'site/install.ps1'), [ref]$null, [ref]$errs)
+          if ($errs -and $errs.Count -gt 0) {
+            $errs | ForEach-Object { Write-Host "::error::$($_.Message)" }
+            exit 1
+          }
+
+      - name: Publish to Surge
+        env:
+          SURGE_TOKEN: ${{ secrets.SURGE_TOKEN }}
+        run: |
+          # SURGE_TOKEN is already in the environment for this step; surge reads
+          # it from there, so the secret never appears on the command line.
+          npx --yes surge ./site "$SURGE_DOMAIN"
+          echo "Published ./site -> https://$SURGE_DOMAIN" >> "$GITHUB_STEP_SUMMARY"
+          echo "Installer: https://$SURGE_DOMAIN/install.ps1" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check live site and installer
+        # DNS for the custom domain is managed outside this repo. Surge accepts
+        # the publish even before the CNAME exists, so a DNS miss is a warning
+        # here, not a failed deploy.
+        continue-on-error: true
+        run: |
+          if curl -fsS --retry 6 --retry-delay 5 --retry-all-errors "https://$SURGE_DOMAIN/" | grep -q "Free Nitro Emoji"; then
+            echo "Live: https://$SURGE_DOMAIN/"
+            echo "- Live: https://$SURGE_DOMAIN/" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Published to Surge, but https://$SURGE_DOMAIN/ is not reachable yet. Point the DNS CNAME for dnf at geo.surge.world, then run this workflow again."
+            echo "- Not live yet: add DNS CNAME \`dnf\` -> \`geo.surge.world\` and re-run." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if curl -fsS --retry 6 --retry-delay 5 --retry-all-errors "https://$SURGE_DOMAIN/install.ps1" | grep -q "Free Nitro Emoji Hook"; then
+            echo "Installer live: https://$SURGE_DOMAIN/install.ps1"
+          else
+            echo "::warning::install.ps1 not reachable at https://$SURGE_DOMAIN/install.ps1 yet."
+          fi
