@@ -6,7 +6,7 @@ This release ships the hook as a **single portable `.exe`** — there is no inst
 
 | File | What it is |
 | --- | --- |
-| `free-nitro-hook-windows-x64.exe` | Portable Windows 10/11 x64 executable (same binary as `hook/dist/free-nitro-hook.exe` on `main`) |
+| `free-nitro-hook-windows-x64.exe` | Portable Windows 10/11 x64 executable built by CI from the tagged source (same source and version as `hook/dist/free-nitro-hook.exe` on `main`; CI uses the MSVC toolchain while the committed copy is built with GNU, so byte hashes may differ) |
 | `SHA256SUMS.txt` | SHA-256 checksum for the exe |
 
 Verify the download before running (PowerShell):
