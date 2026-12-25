@@ -99,7 +99,7 @@
 .logo{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:11px;background:linear-gradient(135deg,rgba(251,191,36,.2),rgba(244,114,182,.2) 45%,rgba(129,140,248,.24));border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
 .logo svg{width:24px;height:24px;display:block}
 .title{font-size:15px;font-weight:700;letter-spacing:-.01em;color:#fff;white-space:nowrap}
-.sub{font-size:11.5px;color:#9aa1c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:186px}
+.sub{font-size:11.5px;color:#9aa1c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
 .head-actions{display:flex;align-items:center;gap:5px;flex:none}
 .vault{font-size:11.5px;font-weight:600;color:#c7d2fe;text-decoration:none;padding:5px 9px;border-radius:8px;border:1px solid rgba(199,210,254,.22);background:rgba(129,140,248,.1);transition:background .12s,color .12s;white-space:nowrap}
 .vault:hover{background:rgba(129,140,248,.24);color:#fff}
@@ -152,7 +152,7 @@
   <header class="head">
     <div class="brand">
       <span class="logo">${ICON}</span>
-      <div><div class="title">Free Nitro Emoji</div><div class="sub">Animated emoji links · no Nitro needed</div></div>
+      <div><div class="title">Free Nitro Emoji</div><div class="sub">Animated emojis, no Nitro needed</div></div>
     </div>
     <div class="head-actions">
       <a class="vault" href="${VAULT}" target="_blank" rel="noopener noreferrer" title="Open the full ImageClipboard Vault">Vault ↗</a>
