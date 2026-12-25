@@ -1,0 +1,70 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows-release:
+    name: Build & publish portable exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Check tag matches Cargo.toml
+        working-directory: hook
+        shell: pwsh
+        run: |
+          $meta = Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if (-not $meta) { throw "Could not read version from hook/Cargo.toml" }
+          $cargo = $meta.Matches[0].Groups[1].Value
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          if ($tag -ne $cargo) { throw "Tag v$tag does not match Cargo.toml version $cargo" }
+          Write-Host "Building version $cargo"
+
+      - name: Build release
+        working-directory: hook
+        run: cargo build --release --locked
+
+      - name: Smoke test (version + help)
+        working-directory: hook
+        run: |
+          .\target\release\free-nitro-hook.exe --version
+          .\target\release\free-nitro-hook.exe --help | Select-Object -First 6
+
+      - name: Stage portable exe + SHA-256 checksum
+        working-directory: hook
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $exe = "dist/free-nitro-hook-windows-x64.exe"
+          Copy-Item target\release\free-nitro-hook.exe $exe -Force
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  free-nitro-hook-windows-x64.exe" | Set-Content dist\SHA256SUMS.txt -Encoding ascii
+          Write-Host "SHA-256 $hash"
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $existing = gh release view $tag --json url 2>$null
+          if ($LASTEXITCODE -eq 0 -and $existing) {
+            Write-Host "Release $tag already exists; uploading assets with --clobber."
+            gh release upload $tag hook/dist/free-nitro-hook-windows-x64.exe hook/dist/SHA256SUMS.txt --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
+          } else {
+            gh release create $tag `
+              "hook/dist/free-nitro-hook-windows-x64.exe#Portable Windows x64 executable" `
+              "hook/dist/SHA256SUMS.txt#SHA-256 checksum" `
+              --title "Free Nitro Emoji hook $tag — portable Windows exe" `
+              --notes-file .github/release-notes.md `
+              --verify-tag
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
+          }
+          gh release view $tag

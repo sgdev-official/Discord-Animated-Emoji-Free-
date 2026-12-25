@@ -14,14 +14,19 @@ discord-free-nitro-anemated-emoji/
 │  ├─ dist/free-nitro-hook.exe prebuilt release binary
 │  └─ Cargo.toml / Cargo.lock
 ├─ web/                    ImageClipboard Vault static site
-├─ .github/workflows/build.yml   CI: builds the hook on Windows and uploads the exe
+├─ .github/workflows/build.yml     CI: builds the hook on Windows and uploads the exe
+├─ .github/workflows/release.yml   CD: on a v* tag, publishes a GitHub Release with the portable exe
+├─ ARCH.md                 architecture and security model
+├─ BUG-FIX.md              root cause + verification log for fixed bugs
+├─ ACCESSIBILITY.md        accessibility status, known gaps and roadmap
+├─ CONTRIBUTION.md         development, testing and release guide
 ├─ LICENSE                 MIT (+ upstream data attribution)
 └─ README.md
 ```
 
 ## Quick start (Windows)
 
-1. Download **`hook/dist/free-nitro-hook.exe`** (or grab the artifact from the latest GitHub Actions run).
+1. **[Download the portable exe](https://github.com/sgdev-official/discord-free-nitro-anemated-emoji/releases/latest)** from GitHub Releases (`free-nitro-hook-windows-x64.exe`, with a `SHA256SUMS.txt` checksum). No installer — it's a single portable `.exe` you can keep in any folder. Or build/grab `hook/dist/free-nitro-hook.exe`, or the artifact from the latest GitHub Actions run. The binary is unsigned, so SmartScreen may ask you to choose **More info → Run anyway**.
 2. Double-click it (or run `free-nitro-hook.exe` in a terminal).
    - If Discord isn't running with a debug port, the hook restarts it with remote debugging on a **random loopback-only port** (`127.0.0.1:<port>`, never `9222` and never exposed to the LAN). It can't reuse an already-open Discord, because Discord only honours launch flags on first start. Unsent text in the composer may be lost, so send it first.
    - If Discord is already listening on `127.0.0.1:9222` (e.g. you started it by hand), the hook attaches to it instead.
@@ -96,7 +101,16 @@ Regenerate the data index after editing `web/packs` or `web/data/default.js`:
 node hook/scripts/build-data.js      # writes hook/assets/emoji-data.json
 ```
 
-CI (`.github/workflows/build.yml`) builds the exe on `windows-latest` and uploads it as the `free-nitro-hook-windows-x64` artifact.
+CI (`.github/workflows/build.yml`) builds the exe on `windows-latest` and uploads it as the `free-nitro-hook-windows-x64` artifact. Pushing a `v*` tag that matches `Cargo.toml` runs `.github/workflows/release.yml`, which builds, smoke-tests, and publishes a GitHub Release with the portable exe and its SHA-256 checksum — see [CONTRIBUTION.md](CONTRIBUTION.md#versioning-and-releases).
+
+## Documentation
+
+| Document | What's inside |
+| --- | --- |
+| [ARCH.md](ARCH.md) | How the Rust hook, CDP injection, picker and composer paste/send flow work; security model; failure recovery |
+| [BUG-FIX.md](BUG-FIX.md) | Root cause, fix, verification and regression guard for each fixed bug (editor targeting, Slate paste, UI overlap, auto-send timing, debug-port hardening) |
+| [ACCESSIBILITY.md](ACCESSIBILITY.md) | Implemented keyboard/ARIA/focus features, known gaps (focus trap, emoji grid navigation, mouse-only favourite/copy, reduced motion, High Contrast), roadmap and manual test checklist |
+| [CONTRIBUTION.md](CONTRIBUTION.md) | Local setup, build commands, security rules, testing checklist, versioning and release steps |
 
 Tested against Discord desktop **1.0.9275** (Dec 2026), Windows 11, 1366×738 window. Discord's class names change from time to time; the hook anchors on the stable `aria-label="Add Emoji"` button, and if Discord ever changes that, `findToolbar()` in `hook/src/inject.js` is the one function to update.
 
