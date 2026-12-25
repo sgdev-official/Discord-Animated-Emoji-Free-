@@ -1,0 +1,23 @@
+[package]
+name = "free-nitro-hook"
+version = "0.1.0"
+edition = "2021"
+description = "Adds a happy-face Free Nitro Emoji picker next to the Discord composer buttons"
+license = "MIT"
+repository = "https://github.com/sgdev-official/discord-free-nitro-anemated-emoji"
+publish = false
+
+[[bin]]
+name = "free-nitro-hook"
+path = "src/main.rs"
+
+[dependencies]
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"
+codegen-units = 1

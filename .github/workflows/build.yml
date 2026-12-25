@@ -1,0 +1,32 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    paths: ["hook/**", ".github/workflows/build.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: hook
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build release
+        run: cargo build --release --locked
+      - name: Smoke test (version + help)
+        run: |
+          .\target\release\free-nitro-hook.exe --version
+          .\target\release\free-nitro-hook.exe --help | Select-Object -First 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: free-nitro-hook-windows-x64
+          path: hook/target/release/free-nitro-hook.exe
+          if-no-files-found: error
