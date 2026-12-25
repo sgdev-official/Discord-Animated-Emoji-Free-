@@ -149,13 +149,13 @@ h1 { font-size: clamp(2.65rem, 5.4vw, 4.45rem); font-weight: 700; margin: 22px 0
 
 .float-tag { position: absolute; z-index: 3; display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #eef0ff; background: rgba(15, 18, 38, .86); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 14px 34px rgba(0,0,0,.45); backdrop-filter: blur(10px); white-space: nowrap; }
 .tag-dot { width: 7px; height: 7px; border-radius: 50%; background: #86efac; box-shadow: 0 0 10px rgba(134,239,172,.9); }
-.tag-a { right: max(4px, calc(50% - 270px)); bottom: 46px; animation: bob 5.5s ease-in-out infinite; }
-.tag-b { left: max(4px, calc(50% - 268px)); top: 44px; color: #0b0d1a; background: var(--grad); border-color: transparent; animation: bob 6.5s ease-in-out -2s infinite; }
+.tag-a { right: -128px; bottom: 44px; animation: bob 5.5s ease-in-out infinite; }
+.tag-b { left: -128px; top: 26px; color: #0b0d1a; background: var(--grad); border-color: transparent; animation: bob 6.5s ease-in-out -2s infinite; }
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
 .float-emoji { position: absolute; z-index: 1; display: grid; place-items: center; width: 54px; height: 54px; font-size: 28px; border-radius: 16px; background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 16px 34px rgba(0,0,0,.35); backdrop-filter: blur(6px); }
 .emoji-1 { left: 6%; top: 18%; transform: rotate(-10deg); animation: bob 4.8s ease-in-out infinite; }
 .emoji-2 { right: 2%; top: 36%; transform: rotate(9deg); animation: bob 6s ease-in-out -1.5s infinite; }
-.emoji-3 { left: 10%; bottom: 14%; transform: rotate(8deg); animation: bob 5.2s ease-in-out -3s infinite; }
+.emoji-3 { left: 0; bottom: 14%; transform: rotate(8deg); animation: bob 5.2s ease-in-out -3s infinite; }
 
 /* ---------- ticker ---------- */
 .ticker { overflow: hidden; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: rgba(255,255,255,.025); padding: 15px 0; margin: 6px 0 0; }
@@ -248,6 +248,10 @@ h1 { font-size: clamp(2.65rem, 5.4vw, 4.45rem); font-weight: 700; margin: 22px 0
 .foot-domain { font-family: ui-monospace, Consolas, monospace; }
 
 /* ---------- responsive ---------- */
+@media (max-width: 1240px) {
+  .tag-a { right: -24px; }
+  .tag-b { left: -24px; }
+}
 @media (max-width: 1020px) {
   .hero { grid-template-columns: 1fr; gap: 44px; padding-top: 56px; text-align: center; }
   .hero-copy .lede { margin-left: auto; margin-right: auto; }
@@ -275,14 +279,20 @@ h1 { font-size: clamp(2.65rem, 5.4vw, 4.45rem); font-weight: 700; margin: 22px 0
   .feature-grid { grid-template-columns: 1fr; }
   .card, .feature-card, .safe-card { padding: 22px; }
   .float-tag { font-size: 10.5px; padding: 7px 10px; }
-  .tag-a { right: 2px; bottom: 26px; }
-  .tag-b { left: 2px; top: 22px; }
+  .tag-a { right: 0; bottom: -22px; }
+  .tag-b { left: 0; top: -14px; }
   .float-emoji { width: 42px; height: 42px; font-size: 22px; border-radius: 13px; }
+  .emoji-1 { left: -6px; top: 12%; }
+  .emoji-2 { right: -4px; top: 42%; }
+  .emoji-3 { display: none; }
   .mock-grid { grid-template-columns: repeat(6, 1fr); }
   .mock-grid span { height: 36px; font-size: 21px; }
   .foot-links { gap: 34px; }
   .code-block { flex-direction: column; align-items: stretch; }
   .copy-btn { justify-content: center; }
+  .code-block pre { overflow-x: visible; }
+  .code-block code, .manual-checksum code { white-space: normal; overflow-wrap: anywhere; }
+  .manual-checksum pre { overflow-x: visible; }
   .ticker-track { font-size: 11.5px; }
 }
 
