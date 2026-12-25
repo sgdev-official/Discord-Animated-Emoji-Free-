@@ -290,6 +290,9 @@ fn pump(cdp: &mut Cdp, running: &AtomicBool) -> String {
 }
 
 fn install(cdp: &mut Cdp, source: &str) -> Result<String, String> {
+    // A previous `--remove` may have left the "disabled" flag behind; a fresh
+    // hook launch always re-enables the button.
+    cdp.eval("(function(){window.__freeNitroHookDisabled=false;return 'ok'})()")?;
     // Survive page reloads: register the injector for every new document.
     cdp.call("Page.enable", json!({}))?;
     cdp.call("Page.addScriptToEvaluateOnNewDocument", json!({ "source": source }))?;
@@ -306,8 +309,10 @@ fn install(cdp: &mut Cdp, source: &str) -> Result<String, String> {
 fn remove_button(cdp: &mut Cdp) -> Result<String, String> {
     // Disconnect our observer/UI; the session then ends, which also drops the
     // "on new document" registration added by earlier hook runs.
+    // The flag makes any still-running hook instance back off (otherwise its
+    // MutationObserver would simply put the button back); a fresh launch clears it.
     let res = cdp.eval(
-        "(function(){var h=window.__freeNitroEmojiHook;if(!h)return 'was not installed';return h.remove();})()",
+        "(function(){window.__freeNitroHookDisabled=true;var h=window.__freeNitroEmojiHook;if(!h)return 'was not installed';return h.remove();})()",
     )?;
     Ok(res.as_str().unwrap_or("removed").to_string())
 }

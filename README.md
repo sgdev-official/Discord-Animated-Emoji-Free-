@@ -28,7 +28,7 @@ discord-free-nitro-anemated-emoji/
 3. Look at the bottom-right of the message box: a **happy-face button** sits after the Apps button.
 4. Click it, pick an emoji — the link lands in your message. Press **Enter** to send it.
 
-Keep the hook window open: it re-injects the button every time Discord reloads its UI. Closing the hook does **not** remove the button; it keeps working until Discord next reloads. To pull it out immediately, run `free-nitro-hook --remove`.
+Keep the hook window open: it re-injects the button every time Discord reloads its UI. Closing the hook does **not** remove the button; it keeps working until Discord next reloads. To pull it out immediately, run `free-nitro-hook --remove` (works even while another hook window is still open — that instance backs off until you start a fresh hook).
 
 ### CLI options
 
@@ -46,7 +46,7 @@ Manual launch (any OS): start Discord with `--remote-debugging-port=9222 --remot
 ## The picker
 
 - **✦ Animated** (default) — every `.gif` emoji across all packs (1,979).
-- **All** — everything (8,241). **★ Favourites** and **Recent** are stored per Discord install in `localStorage` (`ic_hook_favs_v1`, `ic_hook_recent_v1`).
+- **All** — everything (8,241). **★ Favourites** and **Recent** live in the picker's in-page store for the current Discord session (Discord's renderer does not expose `localStorage`).
 - **Pack dropdown** — pick one of the 33 packs; **search** matches pack names and emoji IDs; the list is paged while you scroll so even "All" stays snappy.
 - **Click** a tile → its direct link is inserted at the end of the message box via Slate-aware `execCommand('insertText')` (the composer keeps working normally). **Shift-click** or **right-click** copies the link instead. Hover a tile and hit the **star** to favourite it.
 - No chat box open? The link goes to your clipboard with a hint instead.

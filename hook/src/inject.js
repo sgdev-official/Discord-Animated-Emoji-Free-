@@ -6,8 +6,8 @@
   var NS = '__freeNitroEmojiHook';
   var ATTR = 'data-ic-hook-btn';
   var VAULT = 'https://imageclipboard-vault.surge.sh';
-  var FAV_KEY = 'ic_hook_favs_v1';
-  var RECENT_KEY = 'ic_hook_recent_v1';
+  var FAV_KEY = 'favs';
+  var RECENT_KEY = 'recent';
   var PAGE = 88;
 
   // ---- data preparation -----------------------------------------------------
@@ -34,13 +34,20 @@
   var PACK_NAMES_LC = DATA.packs.map(function (p) { return p.name.toLowerCase(); });
 
   // ---- state -----------------------------------------------------------------
+  // Discord's renderer exposes neither localStorage nor sessionStorage, so
+  // favourites and recents live in an in-page store for the current session.
+  function store() {
+    var s = window[NS + 'Store'];
+    if (!s) { s = window[NS + 'Store'] = {}; }
+    return s;
+  }
   function loadList(key) {
     try {
-      var v = JSON.parse(localStorage.getItem(key) || '[]');
+      var v = store()[key];
       return Array.isArray(v) ? v.filter(function (x) { return typeof x === 'string'; }) : [];
     } catch (e) { return []; }
   }
-  function saveList(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
+  function saveList(key, v) { try { store()[key] = v.slice(); } catch (e) {} }
 
   var state = {
     open: false, filter: 'animated', pack: -1, query: '',
@@ -567,8 +574,11 @@
     if (st.textContent !== LIGHT_CSS) st.textContent = LIGHT_CSS;
   }
 
+  function isDisabled() { return window.__freeNitroHookDisabled === true; }
+
   function ensureButton() {
     if (!document.body) return;
+    if (isDisabled()) { stop(); return; }
     ensureStyle();
     var found = findToolbar();
     if (!found) return;
@@ -626,6 +636,10 @@
     btnRef = null;
     state.open = false;
   }
+
+  // `free-nitro-hook --remove` sets this flag so an already-running hook
+  // instance stops re-adding the button; a fresh hook launch clears it.
+  if (isDisabled()) return 'disabled';
 
   // ---- public API ------------------------------------------------------------
   var prior = window[NS];
