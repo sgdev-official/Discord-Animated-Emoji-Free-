@@ -242,7 +242,9 @@ function Install-Hook {
       $startDir = Get-StartMenuDir
       New-Item -ItemType Directory -Path $startDir -Force | Out-Null
       New-ShortcutFile -LnkPath (Join-Path $startDir $script:ShortcutName) -TargetPath $script:InstalledExe -Description 'Launch Free Nitro Emoji Hook (keep its window open; Ctrl+C restores Discord)' -IconPath $script:InstalledExe
-      $uninstallArgs = '-NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing ''https://dfn.sgdev.is-a.bot/install.ps1'').Content)) -Uninstall"'
+      # Surge serves .ps1 files as application/octet-stream, so PowerShell's
+      # .Content is a byte[]; decode it before building the scriptblock.
+      $uninstallArgs = '-NoProfile -ExecutionPolicy Bypass -Command "$r = Invoke-WebRequest -UseBasicParsing ''https://dfn.sgdev.is-a.bot/install.ps1''; $src = if ($r.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($r.Content) } else { [string]$r.Content }; & ([scriptblock]::Create($src)) -Uninstall"'
       New-ShortcutFile -LnkPath (Join-Path $startDir 'Uninstall Free Nitro Emoji Hook.lnk') -TargetPath 'powershell.exe' -Arguments $uninstallArgs -Description 'Uninstall Free Nitro Emoji Hook' -IconPath $script:InstalledExe
       $desktop = Get-DesktopDir
       if (Test-Path -LiteralPath $desktop) {
