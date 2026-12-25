@@ -7,7 +7,7 @@ The repo also ships the full **ImageClipboard Vault** web app (the original imag
 Landing page and one-line Windows installer: **https://dfn.sgdev.is-a.bot** · installer: **https://dfn.sgdev.is-a.bot/install.ps1** (static files in [`site/`](site/), deployed to Surge by `.github/workflows/deploy-site.yml`).
 
 ```
-discord-free-nitro-anemated-emoji/
+discord-free-nitro-animated-emoji/
 ├─ hook/                   Rust hook (Windows x64 binary, ~0.8 MB)
 │  ├─ src/main.rs          CDP client, Discord launcher, injector
 │  ├─ src/inject.js        toolbar button + picker overlay (runs inside Discord)
@@ -43,7 +43,7 @@ It downloads the latest portable exe and `SHA256SUMS.txt` from GitHub Releases, 
 
 Prefer a manual install?
 
-1. **[Download the portable exe](https://github.com/sgdev-official/discord-free-nitro-anemated-emoji/releases/latest)** from GitHub Releases (`free-nitro-hook-windows-x64.exe`, with a `SHA256SUMS.txt` checksum). No installer — it's a single portable `.exe` you can keep in any folder. Or build/grab `hook/dist/free-nitro-hook.exe`, or the artifact from the latest GitHub Actions run. The binary is unsigned, so SmartScreen may ask you to choose **More info → Run anyway**.
+1. **[Download the portable exe](https://github.com/sgdev-official/discord-free-nitro-animated-emoji/releases/latest)** from GitHub Releases (`free-nitro-hook-windows-x64.exe`, with a `SHA256SUMS.txt` checksum). No installer — it's a single portable `.exe` you can keep in any folder. Or build/grab `hook/dist/free-nitro-hook.exe`, or the artifact from the latest GitHub Actions run. The binary is unsigned, so SmartScreen may ask you to choose **More info → Run anyway**.
 2. Double-click it (or run `free-nitro-hook.exe` in a terminal).
    - If Discord isn't running with a debug port, the hook restarts it with remote debugging on a **random loopback-only port** (`127.0.0.1:<port>`, never `9222` and never exposed to the LAN). It can't reuse an already-open Discord, because Discord only honours launch flags on first start. Unsent text in the composer may be lost, so send it first.
    - If Discord is already listening on `127.0.0.1:9222` (e.g. you started it by hand), the hook attaches to it instead.

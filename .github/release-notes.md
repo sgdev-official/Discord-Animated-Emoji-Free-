@@ -35,11 +35,11 @@ If the hook window was killed without Ctrl+C, run `free-nitro-hook-windows-x64.e
 
 ### Links
 
-- [README / full usage](https://github.com/sgdev-official/discord-free-nitro-anemated-emoji#readme)
-- [Architecture](https://github.com/sgdev-official/discord-free-nitro-anemated-emoji/blob/main/ARCH.md)
-- [Bug fix log](https://github.com/sgdev-official/discord-free-nitro-anemated-emoji/blob/main/BUG-FIX.md)
-- [Accessibility](https://github.com/sgdev-official/discord-free-nitro-anemated-emoji/blob/main/ACCESSIBILITY.md)
-- [Contributing](https://github.com/sgdev-official/discord-free-nitro-anemated-emoji/blob/main/CONTRIBUTION.md)
+- [README / full usage](https://github.com/sgdev-official/discord-free-nitro-animated-emoji#readme)
+- [Architecture](https://github.com/sgdev-official/discord-free-nitro-animated-emoji/blob/main/ARCH.md)
+- [Bug fix log](https://github.com/sgdev-official/discord-free-nitro-animated-emoji/blob/main/BUG-FIX.md)
+- [Accessibility](https://github.com/sgdev-official/discord-free-nitro-animated-emoji/blob/main/ACCESSIBILITY.md)
+- [Contributing](https://github.com/sgdev-official/discord-free-nitro-animated-emoji/blob/main/CONTRIBUTION.md)
 
 ### Notes and honest risks
 

@@ -40,7 +40,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$script:Repo = 'sgdev-official/discord-free-nitro-anemated-emoji'
+$script:Repo = 'sgdev-official/discord-free-nitro-animated-emoji'
 $script:Site = 'https://dfn.sgdev.is-a.bot'
 $script:AssetName = 'free-nitro-hook-windows-x64.exe'
 $script:InstalledName = 'free-nitro-hook.exe'

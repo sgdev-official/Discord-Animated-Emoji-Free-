@@ -1,6 +1,6 @@
 # Bug Fix Log
 
-A running record of notable bugs and security fixes: symptoms, root cause, change, and how each was verified. New entries go at the top of **Fixed**. Commit hashes refer to `sgdev-official/discord-free-nitro-anemated-emoji`.
+A running record of notable bugs and security fixes: symptoms, root cause, change, and how each was verified. New entries go at the top of **Fixed**. Commit hashes refer to `sgdev-official/discord-free-nitro-animated-emoji`.
 
 ## Fixed
 

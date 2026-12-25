@@ -272,7 +272,7 @@ SECURITY:
     hook runs. Stop the hook when you're done (or run --restore).
 
 The whole project lives at:
-  https://github.com/sgdev-official/discord-free-nitro-anemated-emoji",
+  https://github.com/sgdev-official/discord-free-nitro-animated-emoji",
         env!("CARGO_PKG_VERSION")
     );
 }
