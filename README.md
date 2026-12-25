@@ -99,7 +99,7 @@ injector (inside Discord's renderer)
 - **Security hardening:** Chromium's `--remote-debugging-port` always binds to loopback, and the hook relaunches Discord on a random port (`--remote-debugging-port=0`, `--remote-debugging-address=127.0.0.1`) with **no `--remote-allow-origins=*`**. Phones and other devices on your Wi-Fi/LAN cannot reach the port; only `127.0.0.1:<random>` is open, and it closes when the hook stops and Discord restarts normally.
 - No Discord files are patched and no token is read. The picker inserts the link the way a paste does (it dispatches a `paste` `ClipboardEvent` with `text/plain` to the chat composer) — `execCommand('insertText')` is not enough because it only changes the DOM, not Slate's state, and the next keystroke or Enter would wipe it. With Auto-send on and an empty box, the picker then dispatches an Enter keydown to post it. The link text is appended to any draft you already have, and nothing is sent in that case until you press Enter.
 - Discord's renderer has more than one Slate editor (the channel search box in the header is one too), so the picker only targets the visible editor inside the message `form` (`aria-label="Message …"`).
-- The "free Nitro" trick is the same as ImageClipboard: a Discord CDN emoji URL pasted into chat unfurls as the emoji image; animated `.gif` URLs animate for everyone.
+- The "free Nitro" trick is the same as ImageClipboard: a Discord CDN emoji URL in chat shows the emoji; the hook inserts it as a masked markdown link `[.](cdn.discordapp.com/…)` so the raw URL is hidden even alongside typed text. Animated `.gif` URLs animate for everyone.
 - Emoji index is embedded in the binary at compile time (`include_str!`) — the hook makes **no network requests**.
 
 ## Build from source

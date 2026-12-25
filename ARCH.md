@@ -10,7 +10,7 @@ This document explains how the **Free Nitro Emoji hook** is put together: what r
 
 - Adds one happy-face button at the end of the Discord message-composer toolbar.
 - Opens a self-contained emoji picker (8,241 emojis across 33 packs, 1,979 animated).
-- On click, pastes the emoji's direct CDN link into the message composer.
+- On click, pastes the emoji as a masked markdown link, `[.](<CDN URL>)`, into the message composer so the raw URL is hidden even when typed text is present.
 - With **Auto-send** on and an empty composer, also submits the message.
 - Re-applies the button after Discord UI reloads while the hook is running.
 
@@ -149,10 +149,11 @@ This is the delicate part, because Discord's composer is a **Slate** rich-text e
 - `findEditor()` selects the **chat composer** only: a visible `[data-slate-editor="true"][contenteditable="true"]` inside a `<form>`, with `aria-label` starting with `Message` or `role="textbox"`. Discord also renders a Slate editor for the channel search bar; that one has `role="combobox"`, a `Search …` label, and no form ancestor, so it is never chosen.
 - `insertIntoComposer(text)` focuses the composer, collapses the selection to the end, and dispatches a synthetic `ClipboardEvent('paste')` carrying a `DataTransfer` with `text/plain`. Slate handles the paste like a real clipboard paste and updates its internal state. `execCommand('insertText')` is kept only as a fallback; it only mutates the DOM and leaves Slate's state stale.
 - `sendComposer(editor)` dispatches synthetic `keydown`/`keypress`/`keyup` Enter events (`keyCode`/`which` 13) on the composer, which matches how Discord submits a message. There is no send button in Discord's web DOM.
+- `markdownLink(url)` wraps the CDN URL as `[.](<url>)` (a masked markdown link whose visible text is a dot) so Discord never renders the bare URL, including when the composer already holds typed text.
 - `pick(url, copyOnly)`:
   1. Records the emoji as recent.
   2. Finds the composer and checks whether it already contains draft text (`plainText(editor)`).
-  3. Pastes the URL. If that fails or there is no composer, copies to the clipboard and toasts a hint.
+  3. Pastes that markdown link. If that fails or there is no composer, copies the raw link to the clipboard and toasts a hint.
   4. If **Auto-send** is on **and** the composer had no draft: waits 70 ms for Slate to commit the paste, presses Enter, toasts “Sent to chat ✨”, then 400 ms later re-checks the composer; if the link is still there it says “Inserted into your message — press Enter to send” instead of claiming success.
   5. Otherwise (Auto-send off or a draft exists): toasts “Added/Inserted … press Enter to send”.
 - `toggleFav()` flips favourites directly from the star click target inside a tile. Shift-click and right-click copy the link instead of inserting it.
@@ -207,7 +208,7 @@ These are the assumptions about Discord's DOM. If Discord changes, this table is
 - *Discord renderer:* the injected script runs in the same JavaScript context as Discord's web app (a requirement of CDP evaluation). It reads only the DOM elements listed above and the composer's text to detect drafts. It does not read cookies, storage, tokens, or messages from the chat list.
 - *Local machine:* the debugging port exists while the hook runs. It is loopback-only and on a random port by default, but any local process (or local browser page able to reach loopback, subject to Chromium's origin checks) could use it. The only complete mitigation is stopping the hook, which now restores Discord normally and closes the port.
 
-**What leaves the machine:** nothing from the hook. When a user picks an emoji, they send a normal Discord message containing a `cdn.discordapp.com` URL; Discord's own client uploads that message, unfurls the link as the emoji image, and displays it to participants.
+**What leaves the machine:** nothing from the hook. When a user picks an emoji, they send a normal Discord message containing a `cdn.discordapp.com` URL (wrapped as a masked `[.](…)` markdown link); Discord's own client uploads that message and displays it to participants.
 
 **Abuse considerations:** auto-send is message automation. It is on by default for empty composers, so users should avoid rapid bulk sending. The README and picker expose a toggle and explain the Terms of Service risk.
 

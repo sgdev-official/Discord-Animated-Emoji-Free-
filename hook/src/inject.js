@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var DATA = __IC_EMOJI_DATA__;
-  var VERSION = '1.0.2';
+  var VERSION = '1.0.3';
   var NS = '__freeNitroEmojiHook';
   var ATTR = 'data-ic-hook-btn';
   var VAULT = 'https://imageclipboard-vault.surge.sh';
@@ -481,6 +481,13 @@
     return ((el && el.textContent) || '').replace(/[\uFEFF\u200B]/g, '').trim();
   }
 
+  // Wrap a CDN URL in a masked markdown link so Discord hides the raw URL and
+  // shows a tiny "." link instead. A bare URL next to typed text renders as
+  // the full raw link in the composer / sent message.
+  function markdownLink(url) {
+    return '[.](' + url + ')';
+  }
+
   // Drop the link at the end of the current message. A paste event is how
   // Discord's Slate composer accepts outside text: it updates Slate's own
   // state, whereas execCommand('insertText') only changes the DOM (the next
@@ -532,7 +539,8 @@
     pushRecent(url);
     var ed = copyOnly ? null : findEditor();
     var hadDraft = ed ? plainText(ed).length > 0 : false;
-    if (ed && insertIntoComposer(url)) {
+    var link = markdownLink(url);
+    if (ed && insertIntoComposer(link)) {
       if (state.autoSend && !hadDraft) {
         // Give Slate a beat to commit the pasted link, then press Enter the
         // way a keyboard would. (A synthetic Enter is ignored while Slate's

@@ -4,6 +4,18 @@ A running record of notable bugs and security fixes: symptoms, root cause, chang
 
 ## Fixed
 
+### 6. Raw emoji URL shown when a message already had typed text
+
+| | |
+| --- | --- |
+| **Affected** | Hook 0.1.0–0.1.3 / picker 1.0.0–1.0.2 |
+| **Fixed in** | Hook 0.1.4 / picker 1.0.3 |
+| **Symptoms** | Clicking an emoji while the composer already contained typed text appended the bare `https://cdn.discordapp.com/emojis/…` URL, which Discord displayed as a long raw link instead of hiding it. |
+| **Root cause** | `pick()` pasted the plain CDN URL. Discord only unfurls a bare CDN URL when it is the entire message; beside other text it stays as visible link text. |
+| **Fix** | `markdownLink(url)` now wraps every inserted URL in a masked markdown link, `[.](https://cdn.discordapp.com/emojis/<id>.<ext>)`, and `pick()` pastes that link. Draft text is preserved because insertion still happens at the end of the composer's current content. Auto-send's existing check (`plainText(cur).indexOf(url)`) still matches because the markdown link contains the full URL. |
+| **Verification** | Static checks on `hook/src/inject.js` and a JS logic harness covering empty composer, composer with draft text, Auto-send on/off, and the copy fallback (raw URL is only used for clipboard copy). |
+| **Regression guard** | Any composer insertion must use `markdownLink(url)`, never the bare CDN URL. When re-testing in Discord, type text first, click an emoji, and confirm the composer shows `[.](https://cdn.discordapp.com/…)` rather than the raw URL. |
+
 ### 5. Debugger port predictable (`9222`) and `--remote-allow-origins=*` enabled
 
 | | |
@@ -74,7 +86,7 @@ A running record of notable bugs and security fixes: symptoms, root cause, chang
 
 ## Not bugs (expected behaviour)
 
-- **The link is sent as a text message containing a CDN URL.** It looks like an emoji in Discord because Discord unfurls the URL; it is not a real Nitro emoji and does not grant Nitro.
+- **The link is sent as a text message containing a masked markdown link to a CDN URL.** It is not a real Nitro emoji and does not grant Nitro.
 - **Draft present → nothing auto-sends.** If the composer already contains text, clicking a tile only appends the link so a half-written message is never posted unexpectedly.
 - **No chat box open → link is copied instead.** Viewing a channel list, settings, or a view without a composer cannot insert text, so the picker falls back to the clipboard.
 - **Emoji state resets on Discord reload.** Favourites, recents, and the Auto-send toggle live in the page because the renderer exposes no persistent storage.

@@ -43,7 +43,7 @@ If the hook window was killed without Ctrl+C, run `free-nitro-hook-windows-x64.e
 
 ### Notes and honest risks
 
-- The "free Nitro" effect is a normal Discord message containing a direct `cdn.discordapp.com` emoji link, which Discord unfurls as the emoji/animated emoji. It does not unlock Nitro.
+- The "free Nitro" effect is a normal Discord message containing a masked markdown link `[.](cdn.discordapp.com/…)` to the emoji CDN URL, so no raw URL is shown. It does not unlock Nitro.
 - Client modification and auto-sending messages may be against Discord's Terms of Service. Use at your own risk, don't spam, and prefer Auto-send off if you want to stay closer to a manual paste.
 - While the hook runs, a debugging port is open on loopback. Other devices on your Wi-Fi cannot reach it, but programs on this PC could. Stop the hook when you're done.
 - The exe is unsigned (no code-signing certificate), which is why SmartScreen may warn.
