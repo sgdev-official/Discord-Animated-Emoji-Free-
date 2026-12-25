@@ -46,8 +46,8 @@ npx surge . imageclipboard-vault.surge.sh
 
 ## Credits & licence
 
-- Functionality and bundled data are based on [BibiClover/imageclipboard](https://github.com/BibiClover/imageclipboard), © 2023 Clover, MIT licensed.
-- UI, stylesheet, markup and application logic are an original clean-room redesign.
-- Released under the MIT licence — see [LICENSE](LICENSE).
+- Functionality and bundled data are based on [BibiClover/imageclipboard](https://github.com/BibiClover/imageclipboard), © 2023 Clover, MIT licensed. Those upstream portions remain under the MIT License (see [NOTICE](NOTICE) and [LICENSE-MIT](LICENSE-MIT)).
+- UI, stylesheet, markup and application logic are an original clean-room redesign, **dual-licensed under MIT OR Apache-2.0**, at your option.
+- See [LICENSE](LICENSE) for the overview, plus [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).
 
 Emoji images are loaded from Discord's CDN; a few emojis from the original data set have since been deleted upstream and show a fallback tile.

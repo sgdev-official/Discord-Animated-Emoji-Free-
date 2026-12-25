@@ -2,7 +2,7 @@
 
 Thanks for considering a contribution! This project is deliberately small: a single Rust file, a single injected JavaScript file, and plain static web assets. Bug reports, Discord-DOM fixes, documentation, and accessibility improvements are all useful.
 
-By contributing you agree that your work is licensed under the project's [MIT License](LICENSE) (the upstream emoji data keeps its own attribution; see `LICENSE`).
+By contributing you agree that your work is dual-licensed under the project's [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE) license, at the recipient's option, without additional terms (the upstream emoji data keeps its own MIT attribution; see `NOTICE` and `LICENSE`).
 
 ## Ground rules (read first)
 

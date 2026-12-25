@@ -24,7 +24,10 @@ discord-free-nitro-anemated-emoji/
 ├─ BUG-FIX.md              root cause + verification log for fixed bugs
 ├─ ACCESSIBILITY.md        accessibility status, known gaps and roadmap
 ├─ CONTRIBUTION.md         development, testing and release guide
-├─ LICENSE                 MIT (+ upstream data attribution)
+├─ LICENSE                 dual-license overview (MIT OR Apache-2.0)
+├─ LICENSE-MIT             MIT license text (+ upstream data attribution)
+├─ LICENSE-APACHE          Apache License 2.0 text
+├─ NOTICE                  third-party attribution (imageclipboard data, MIT)
 └─ README.md
 ```
 
@@ -146,4 +149,4 @@ See [`web/README.md`](web/README.md) for the full feature list.
 - Not affiliated with or endorsed by Discord. Client modification may be against Discord's Terms of Service — use at your own risk.
 - **Auto-send is on by default**: clicking an emoji with an empty message box posts the link immediately. If you have a draft in the box, the link is only appended. Toggle **Auto-send** off in the footer to always insert without sending.
 - A handful of emojis in the upstream data set were deleted from Discord's CDN; those tiles show the fallback placeholder.
-- The web vault and picker data come from the MIT-licensed [BibiClover/imageclipboard](https://github.com/BibiClover/imageclipboard); the hook, picker UI and vault UI are original. MIT — see [LICENSE](LICENSE).
+- The web vault and picker data come from the MIT-licensed [BibiClover/imageclipboard](https://github.com/BibiClover/imageclipboard); the hook, picker UI and vault UI are original. **Dual-licensed under MIT OR Apache-2.0**, at your option — see [LICENSE](LICENSE), [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE); the bundled upstream emoji data remains MIT (see [NOTICE](NOTICE)).

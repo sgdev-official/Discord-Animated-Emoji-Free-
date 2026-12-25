@@ -8,6 +8,7 @@ This release ships the hook as a **single portable `.exe`** — there is no inst
 | --- | --- |
 | `free-nitro-hook-windows-x64.exe` | Portable Windows 10/11 x64 executable built by CI from the tagged source (same source and version as `hook/dist/free-nitro-hook.exe` on `main`; CI uses the MSVC toolchain while the committed copy is built with GNU, so byte hashes may differ) |
 | `SHA256SUMS.txt` | SHA-256 checksum for the exe |
+| License | Dual-licensed under MIT OR Apache-2.0 — see `LICENSE`, `LICENSE-MIT`, `LICENSE-APACHE` and `NOTICE` in the repository (bundled upstream emoji data remains MIT) |
 
 Verify the download before running (PowerShell):
 
