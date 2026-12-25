@@ -23,25 +23,27 @@ discord-free-nitro-anemated-emoji/
 
 1. Download **`hook/dist/free-nitro-hook.exe`** (or grab the artifact from the latest GitHub Actions run).
 2. Double-click it (or run `free-nitro-hook.exe` in a terminal).
-   - If Discord isn't running with the debug port, the hook restarts it with `--remote-debugging-port=9222` automatically (it can't reuse an already-open Discord, because Discord only honours launch flags on first start). Unsent text in the composer may be lost, so send it first.
-   - If Discord is already listening, it just attaches.
+   - If Discord isn't running with a debug port, the hook restarts it with remote debugging on a **random loopback-only port** (`127.0.0.1:<port>`, never `9222` and never exposed to the LAN). It can't reuse an already-open Discord, because Discord only honours launch flags on first start. Unsent text in the composer may be lost, so send it first.
+   - If Discord is already listening on `127.0.0.1:9222` (e.g. you started it by hand), the hook attaches to it instead.
 3. Look at the bottom-right of the message box: a **happy-face button** sits after the Apps button.
 4. Click it and pick an emoji — with **Auto-send** on (the default) the link is pasted into the chat and sent straight away, so the emoji posts without pressing Enter. If you already typed a draft, the link is appended to it and you press **Enter** yourself; flip **Auto-send** off in the picker footer to only insert the link.
 
-Keep the hook window open: it re-injects the button every time Discord reloads its UI. Closing the hook does **not** remove the button; it keeps working until Discord next reloads. To pull it out immediately, run `free-nitro-hook --remove` (works even while another hook window is still open — that instance backs off until you start a fresh hook).
+Keep the hook window open: it re-injects the button every time Discord reloads its UI. When you stop the hook (**Ctrl+C** or closing its window) it **restarts Discord normally, so the debugging port closes again** (use `--no-restore` to skip that). To pull the button out immediately without stopping the hook, run `free-nitro-hook --remove` (works even while another hook window is still open — that instance backs off until you start a fresh hook). If the hook was killed hard, run `free-nitro-hook --restore` to close the port.
 
 ### CLI options
 
 | Flag | Meaning |
 | --- | --- |
-| `--port <PORT>` | Discord remote-debugging port (default `9222`) |
+| `--port <PORT>` | Attach to / relaunch Discord on this specific debugging port (default: use `9222` if something already listens there, otherwise relaunch on a random loopback port) |
 | `--relaunch` | Restart Discord with debugging enabled if it isn't listening (default) |
 | `--no-relaunch` | Never touch Discord; only attach when the port is already open |
 | `--remove` | Remove the button and picker from the running Discord and exit |
+| `--restore` | Restart Discord normally (closes the debugging port) and exit |
+| `--no-restore` | When the hook stops, leave Discord running with debugging on |
 | `-V` / `--version` | Print version |
 | `-h` / `--help` | Print help |
 
-Manual launch (any OS): start Discord with `--remote-debugging-port=9222 --remote-allow-origins=*`, then run `free-nitro-hook --no-relaunch`. Automatic relaunch is implemented for the Windows desktop client only.
+Automatic relaunch and restore are implemented for the Windows desktop client only. Manual launch: start Discord with `--remote-debugging-port=0` (or any free port) bound to `127.0.0.1`, then run `free-nitro-hook --no-relaunch` — the hook finds the port from Discord's `DevToolsActivePort` file.
 
 ## The picker
 
@@ -58,17 +60,21 @@ Manual launch (any OS): start Discord with `--remote-debugging-port=9222 --remot
 
 ```
 free-nitro-hook.exe
-   ├─ GET 127.0.0.1:9222/json/list          find the Discord app window
+   ├─ GET 127.0.0.1:<port>/json/list       find the Discord app window
+   │     (port = 9222 if manually opened, else the random loopback port
+   │      Chromium wrote to %APPDATA%\discord\DevToolsActivePort)
    ├─ WebSocket → DevTools protocol
    │    Page.addScriptToEvaluateOnNewDocument(injector)   re-added after reloads
    │    Runtime.evaluate(injector)                        install now
-   └─ stays attached, reconnect loop if Discord goes away
+   └─ stays attached, reconnect loop if Discord goes away;
+      on Ctrl+C / window close it restarts Discord without debug flags
 injector (inside Discord's renderer)
    ├─ MutationObserver watches for the visible "Add Emoji" toolbar button
    ├─ appends one native-looking slot + happy-face button to that row (re-added after React re-renders)
    └─ the picker is fully self-contained (data embedded), so it even works if the hook is closed
 ```
 
+- **Security hardening:** Chromium's `--remote-debugging-port` always binds to loopback, and the hook relaunches Discord on a random port (`--remote-debugging-port=0`, `--remote-debugging-address=127.0.0.1`) with **no `--remote-allow-origins=*`**. Phones and other devices on your Wi-Fi/LAN cannot reach the port; only `127.0.0.1:<random>` is open, and it closes when the hook stops and Discord restarts normally.
 - No Discord files are patched and no token is read. The picker inserts the link the way a paste does (it dispatches a `paste` `ClipboardEvent` with `text/plain` to the chat composer) — `execCommand('insertText')` is not enough because it only changes the DOM, not Slate's state, and the next keystroke or Enter would wipe it. With Auto-send on and an empty box, the picker then dispatches an Enter keydown to post it. The link text is appended to any draft you already have, and nothing is sent in that case until you press Enter.
 - Discord's renderer has more than one Slate editor (the channel search box in the header is one too), so the picker only targets the visible editor inside the message `form` (`aria-label="Message …"`).
 - The "free Nitro" trick is the same as ImageClipboard: a Discord CDN emoji URL pasted into chat unfurls as the emoji image; animated `.gif` URLs animate for everyone.
@@ -108,7 +114,7 @@ See [`web/README.md`](web/README.md) for the full feature list.
 
 ## Notes & limitations
 
-- Uses Discord's remote-debugging port; anyone with local access to that port can control the client, so close Discord or stop the hook when you don't need it. On Windows, local Chrome/Edge processes can also connect to an open debugging port, so use this on a machine you trust.
+- **A debug port is still a debug port.** It is loopback-only, so other devices on your network cannot reach it, and the hook uses a random port with normal origin checks. But any program running on *this PC* (including a browser tab or another local process) can still connect while the port is open, and that's enough to control Discord. Stop the hook when you're done — it restarts Discord normally and closes the port — and only run it on a machine you trust.
 - Not affiliated with or endorsed by Discord. Client modification may be against Discord's Terms of Service — use at your own risk.
 - **Auto-send is on by default**: clicking an emoji with an empty message box posts the link immediately. If you have a draft in the box, the link is only appended. Toggle **Auto-send** off in the footer to always insert without sending.
 - A handful of emojis in the upstream data set were deleted from Discord's CDN; those tiles show the fallback placeholder.

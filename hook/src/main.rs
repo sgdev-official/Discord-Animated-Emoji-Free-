@@ -6,8 +6,10 @@
 //! inserts its direct link into the message box, which lets anyone send animated
 //! server emojis without Nitro.
 //!
-//! The hook never patches Discord's files and never sends messages: it only
-//! attaches to a running client started with `--remote-debugging-port`.
+//! The hook never patches Discord's files, never reads your token, and never
+//! sends anything on its own: it attaches to the running client through a
+//! loopback-only DevTools port, adds the button/picker, and the picker only
+//! fills (and, with Auto-send on, submits) what you click.
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -24,12 +26,19 @@ const EMOJI_DATA: &str = include_str!("../assets/emoji-data.json");
 const DEFAULT_PORT: u16 = 9222;
 const VAULT_URL: &str = "https://imageclipboard-vault.surge.sh";
 
+/// When the hook is stopped (Ctrl+C / closing its window), restart Discord
+/// normally so the debugging port doesn't stay open. `--no-restore` turns
+/// this off.
+static RESTORE_ON_EXIT: AtomicBool = AtomicBool::new(true);
+
 type Ws = WebSocket<MaybeTlsStream<TcpStream>>;
 
 fn main() {
-    let mut port = DEFAULT_PORT;
+    let mut explicit_port: Option<u16> = None;
     let mut relaunch = true;
     let mut remove = false;
+    let mut restore = false;
+    let mut restore_on_exit = true;
 
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -40,12 +49,14 @@ fn main() {
                     eprintln!("--port needs a number, e.g. --port 9222");
                     std::process::exit(2);
                 };
-                port = p;
+                explicit_port = Some(p);
                 i += 1;
             }
             "--relaunch" => relaunch = true,
             "--no-relaunch" => relaunch = false,
             "--remove" | "--uninstall" => remove = true,
+            "--restore" => restore = true,
+            "--no-restore" => restore_on_exit = false,
             "--help" | "-h" => {
                 print_help();
                 return;
@@ -63,7 +74,35 @@ fn main() {
         i += 1;
     }
 
-    print_banner(port);
+    // `--restore`: put Discord back to a normal, non-debug launch and exit.
+    if restore {
+        match restart_discord_normal() {
+            Ok(()) => {
+                println!("[hook] Discord restarted normally — the debugging port is closed and the button is gone.");
+                return;
+            }
+            Err(e) => {
+                eprintln!("[hook] could not restart Discord: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+
+    // Which port to talk to: an explicit --port wins. Otherwise use 9222 if
+    // something is already listening there (manual launch), else the private
+    // random port a previous relaunch left in Discord's DevToolsActivePort.
+    let mut port = match explicit_port {
+        Some(p) => p,
+        None => {
+            if port_open(DEFAULT_PORT) {
+                DEFAULT_PORT
+            } else {
+                discover_port().unwrap_or(DEFAULT_PORT)
+            }
+        }
+    };
+
+    print_banner();
     let source = make_source();
 
     if remove {
@@ -86,6 +125,7 @@ fn main() {
         }
     }
 
+    RESTORE_ON_EXIT.store(restore_on_exit, Ordering::SeqCst);
     let running = Arc::new(AtomicBool::new(true));
     install_ctrl_handler();
 
@@ -96,7 +136,9 @@ fn main() {
         match connect_discord(port) {
             Ok(mut cdp) => match install(&mut cdp, &source) {
                 Ok(state) => {
-                    println!("[hook] ready ({state}) — happy-face button injected into the Discord composer.");
+                    println!(
+                        "[hook] ready ({state}) — happy-face button injected (debug port: 127.0.0.1:{port}, loopback only)."
+                    );
                     println!(
                         "[hook] keep this window open: it re-adds the button after every reload. Press Ctrl+C to stop."
                     );
@@ -113,9 +155,18 @@ fn main() {
             Err(e) => {
                 if relaunch && can_relaunch(port) && last_relaunch.map_or(true, |t| t.elapsed() > Duration::from_secs(30)) {
                     last_relaunch = Some(Instant::now());
-                    say(&mut last_note, format!("{e} — relaunching Discord with the hook enabled…"));
-                    match relaunch_discord(port) {
-                        Ok(()) => {
+                    // Unless the user pinned a port, let Chromium pick a free
+                    // loopback port so nothing can guess 9222.
+                    let launch_port = explicit_port.unwrap_or(0);
+                    let where_to = if launch_port == 0 {
+                        "a private loopback port".to_string()
+                    } else {
+                        format!("127.0.0.1:{launch_port}")
+                    };
+                    say(&mut last_note, format!("{e} — relaunching Discord with debugging on {where_to}…"));
+                    match relaunch_discord(launch_port) {
+                        Ok(actual) => {
+                            port = actual;
                             last_note.clear();
                             continue;
                         }
@@ -132,14 +183,23 @@ fn main() {
 
 #[cfg(windows)]
 extern "system" fn on_ctrl(_ctrl_type: u32) -> i32 {
-    println!(
-        "\n[hook] stopped. The button keeps working until Discord reloads; run `free-nitro-hook --remove` to pull it out now."
-    );
+    if RESTORE_ON_EXIT.load(Ordering::SeqCst) {
+        println!("\n[hook] stopping — restarting Discord normally so the debugging port closes…");
+        match restart_discord_normal() {
+            Ok(()) => println!("[hook] Discord restarted normally — button, picker and debug port are gone."),
+            Err(e) => println!(
+                "[hook] could not restart Discord automatically ({e}); run `free-nitro-hook --restore` or restart Discord by hand."
+            ),
+        }
+    } else {
+        println!(
+            "\n[hook] stopped. The button keeps working until Discord reloads, and the debugging port stays open until Discord restarts (run `free-nitro-hook --restore` to close it now)."
+        );
+    }
     std::process::exit(0);
 }
 
-/// Ctrl+C: print a short goodbye and quit. (The injected button needs no
-/// process to stay alive, so exiting immediately is safe.)
+/// Ctrl+C / closing the hook window: restore Discord (unless --no-restore) and quit.
 #[cfg(windows)]
 fn install_ctrl_handler() {
     #[link(name = "kernel32")]
@@ -166,9 +226,9 @@ fn say(last: &mut String, msg: String) {
     }
 }
 
-fn print_banner(port: u16) {
+fn print_banner() {
     println!("Free Nitro Emoji hook {}", env!("CARGO_PKG_VERSION"));
-    println!("  Discord debug port : http://127.0.0.1:{port}");
+    println!("  Debug port         : loopback only (127.0.0.1, never the LAN)");
     println!("  Emoji vault        : {VAULT_URL}");
     println!();
 }
@@ -181,10 +241,14 @@ USAGE:
   free-nitro-hook [OPTIONS]
 
 OPTIONS:
-  --port <PORT>     Discord remote-debugging port (default: 9222)
+  --port <PORT>     Attach to / relaunch Discord on this debugging port
+                    (default: use 9222 if Discord already listens there, else
+                    relaunch on a random loopback port)
   --relaunch        If Discord isn't listening, restart it with debugging on (default)
   --no-relaunch     Never touch Discord; just wait for it to become reachable
   --remove          Remove the happy-face button from the running Discord and exit
+  --restore         Restart Discord normally (closes the debugging port) and exit
+  --no-restore      When the hook stops, leave Discord running with debugging on
   -h, --help        Show this help
   -V, --version     Show the version
 
@@ -193,9 +257,19 @@ WHAT IT DOES:
   2. Injects a happy-face button at the end of the composer toolbar
      (next to GIF / Sticker / Emoji / Apps).
   3. Clicking it opens a glassy picker with 8,000+ animated & static emojis
-     from 33 packs. Picking one drops its direct image link into your message,
-     so anyone can send animated emojis without Nitro.
+     from 33 packs. Picking one pastes its direct image link into the chat
+     (and with Auto-send on + an empty box, presses Enter to post it).
   4. Keeps watching Discord and re-injects the button after reloads.
+  5. When you stop the hook (Ctrl+C / close its window) it restarts Discord
+     normally, so the debugging port is closed again.
+
+SECURITY:
+  - The debugging port is bound to 127.0.0.1 only: phones and other devices
+    on your Wi-Fi/LAN cannot connect to it.
+  - The hook relaunches Discord on a random loopback port (not 9222) and no
+    longer passes --remote-allow-origins=*.
+  - Still, any program running on THIS PC could use the open port while the
+    hook runs. Stop the hook when you're done (or run --restore).
 
 The whole project lives at:
   https://github.com/sgdev-official/discord-free-nitro-anemated-emoji",
@@ -468,12 +542,23 @@ fn can_relaunch(port: u16) -> bool {
 }
 
 #[cfg(not(windows))]
-fn relaunch_discord(_port: u16) -> Result<(), String> {
+fn relaunch_discord(_port: u16) -> Result<u16, String> {
     Err("automatic relaunch is only implemented for the Discord desktop client on Windows".into())
 }
 
+#[cfg(not(windows))]
+fn restart_discord_normal() -> Result<(), String> {
+    Err("automatic restart is only implemented for the Discord desktop client on Windows".into())
+}
+
+#[cfg(not(windows))]
+fn discover_port() -> Option<u16> {
+    None
+}
+
 #[cfg(windows)]
-fn relaunch_discord(port: u16) -> Result<(), String> {
+mod discord_app {
+    use super::*;
     use std::os::windows::process::CommandExt;
     use std::path::PathBuf;
     use std::process::{Command, Stdio};
@@ -481,7 +566,7 @@ fn relaunch_discord(port: u16) -> Result<(), String> {
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 
-    fn find_discord() -> Result<(PathBuf, &'static str), String> {
+    fn find() -> Result<(PathBuf, &'static str), String> {
         let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
         let mut best: Option<(Vec<u32>, PathBuf, &'static str)> = None;
         for channel in ["Discord", "DiscordPTB", "DiscordCanary"] {
@@ -507,45 +592,138 @@ fn relaunch_discord(port: u16) -> Result<(), String> {
             .ok_or_else(|| "Discord.exe was not found under %LOCALAPPDATA%\\Discord".to_string())
     }
 
-    let (exe, channel) = find_discord()?;
-    let image = format!("{channel}.exe");
+    /// `%APPDATA%\<channel user-data dir>\DevToolsActivePort`: Chromium writes
+    /// the loopback port it actually bound to (plus the browser WS path) here.
+    fn active_port_file(channel: &str) -> Option<PathBuf> {
+        let appdata = std::env::var_os("APPDATA")?;
+        let dir = match channel {
+            "DiscordPTB" => "discordptb",
+            "DiscordCanary" => "discordcanary",
+            _ => "discord",
+        };
+        Some(PathBuf::from(appdata).join(dir).join("DevToolsActivePort"))
+    }
 
-    // If Discord is already running, close it first: a second launch without
-    // killing the first would be swallowed by Discord's single-instance lock.
-    let listed = Command::new("tasklist")
-        .args(["/FI", &format!("IMAGENAME eq {image}"), "/NH"])
-        .creation_flags(CREATE_NEW_PROCESS_GROUP)
-        .output();
-    let running = listed
-        .map(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains(&image.to_ascii_lowercase()))
-        .unwrap_or(false);
-    if running {
-        println!("[hook] closing the running Discord ({image}) so it can restart with the debug port…");
-        let _ = Command::new("taskkill")
-            .args(["/F", "/IM", &image])
+    fn read_active_port(channel: &str) -> Option<u16> {
+        let text = std::fs::read_to_string(active_port_file(channel)?).ok()?;
+        text.lines()
+            .next()?
+            .trim()
+            .parse::<u16>()
+            .ok()
+            .filter(|p| *p > 0)
+    }
+
+    /// Port a previous relaunch left behind (only trusted if actually listening).
+    pub fn discover_port() -> Option<u16> {
+        for channel in ["Discord", "DiscordPTB", "DiscordCanary"] {
+            if let Some(p) = read_active_port(channel) {
+                if port_open(p) {
+                    return Some(p);
+                }
+            }
+        }
+        None
+    }
+
+    /// Close every Discord process of this channel. Returns whether it was running.
+    /// (A second launch would otherwise be swallowed by Discord's single-instance lock.)
+    fn kill_running(image: &str) -> bool {
+        let listed = Command::new("tasklist")
+            .args(["/FI", &format!("IMAGENAME eq {image}"), "/NH"])
             .creation_flags(CREATE_NEW_PROCESS_GROUP)
             .output();
-        std::thread::sleep(Duration::from_millis(1800));
-    }
-
-    Command::new(&exe)
-        .arg(format!("--remote-debugging-port={port}"))
-        .arg("--remote-allow-origins=*")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
-        .spawn()
-        .map_err(|e| format!("could not start {}: {e}", exe.display()))?;
-
-    // Wait for the DevTools port (the page target may need a few more seconds).
-    let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(45) {
-        if port_open(port) {
-            std::thread::sleep(Duration::from_millis(1200));
-            return Ok(());
+        let running = listed
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains(&image.to_ascii_lowercase()))
+            .unwrap_or(false);
+        if running {
+            let _ = Command::new("taskkill")
+                .args(["/F", "/IM", image])
+                .creation_flags(CREATE_NEW_PROCESS_GROUP)
+                .output();
+            std::thread::sleep(Duration::from_millis(1800));
         }
-        std::thread::sleep(Duration::from_millis(350));
+        running
     }
-    Err(format!("Discord started, but its debug port {port} never came up"))
+
+    fn spawn_detached(exe: &PathBuf, args: &[String]) -> Result<(), String> {
+        Command::new(exe)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("could not start {}: {e}", exe.display()))
+    }
+
+    /// Kill Discord, start it with remote debugging bound to loopback, and
+    /// return the port it listens on. `port == 0` asks Chromium to pick a
+    /// random free loopback port (no guessing 9222, no `--remote-allow-origins`).
+    pub fn relaunch(port: u16) -> Result<u16, String> {
+        let (exe, channel) = find()?;
+        let image = format!("{channel}.exe");
+        if port == 0 {
+            // Make sure a stale DevToolsActivePort from an earlier run can't be
+            // mistaken for the new session's port.
+            if let Some(p) = active_port_file(channel) {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+        if kill_running(&image) {
+            println!("[hook] closing the running Discord ({image}) so it can restart with debugging on 127.0.0.1…");
+        }
+        spawn_detached(
+            &exe,
+            &[
+                format!("--remote-debugging-port={port}"),
+                // Explicit: the DevTools socket only ever listens on loopback.
+                "--remote-debugging-address=127.0.0.1".to_string(),
+            ],
+        )?;
+
+        // With --remote-debugging-port=0 Chromium picks a free loopback port
+        // and writes it to DevToolsActivePort. Either way, wait until it's up.
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(45) {
+            let chosen = if port == 0 { read_active_port(channel) } else { Some(port) };
+            if let Some(p) = chosen {
+                if port_open(p) {
+                    // The page target may need a moment more after the port opens.
+                    std::thread::sleep(Duration::from_millis(1200));
+                    return Ok(p);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(350));
+        }
+        Err(if port == 0 {
+            "Discord started, but its private debugging port never came up".to_string()
+        } else {
+            format!("Discord started, but its debug port {port} never came up")
+        })
+    }
+
+    /// Kill Discord and start it again with no debug flags at all.
+    pub fn restart_normal() -> Result<(), String> {
+        let (exe, channel) = find()?;
+        let image = format!("{channel}.exe");
+        kill_running(&image);
+        spawn_detached(&exe, &[])
+    }
+}
+
+#[cfg(windows)]
+fn relaunch_discord(port: u16) -> Result<u16, String> {
+    discord_app::relaunch(port)
+}
+
+#[cfg(windows)]
+fn restart_discord_normal() -> Result<(), String> {
+    discord_app::restart_normal()
+}
+
+#[cfg(windows)]
+fn discover_port() -> Option<u16> {
+    discord_app::discover_port()
 }
