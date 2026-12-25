@@ -1,14 +1,14 @@
 [package]
-name = "free-nitro-hook"
-version = "0.1.5"
+name = "dfn"
+version = "0.2.0"
 edition = "2021"
-description = "Adds a happy-face Free Nitro Emoji picker next to the Discord composer buttons"
+description = "DFN — Discord Animated Emoji (Free): a happy-face emoji picker for the Discord desktop app"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/sgdev-official/discord-free-nitro-animated-emoji"
 publish = false
 
 [[bin]]
-name = "free-nitro-hook"
+name = "dfn"
 path = "src/main.rs"
 
 [dependencies]

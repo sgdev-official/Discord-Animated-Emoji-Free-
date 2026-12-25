@@ -1,15 +1,14 @@
-//! Free Nitro Emoji — Discord button hook.
+//! DFN — Discord Animated Emoji (Free).
 //!
-//! A tiny injector that connects to the Discord desktop client over the Chrome
+//! A small injector that connects to the Discord desktop client over the Chrome
 //! DevTools Protocol (CDP), adds a happy-face button to the message composer
 //! toolbar, and drives a self-contained emoji picker overlay. Picking an emoji
-//! inserts its direct link into the message box, which lets anyone send animated
-//! server emojis without Nitro.
+//! inserts a masked markdown link into the message box and stops there: you
+//! always press Enter yourself.
 //!
-//! The hook never patches Discord's files, never reads your token, and never
-//! sends anything on its own: it attaches to the running client through a
-//! loopback-only DevTools port, adds the button/picker, and the picker only
-//! fills (and, with Auto-send on, submits) what you click.
+//! DFN never patches Discord's files, never reads your token, and never sends
+//! anything on its own: it attaches to the running client through a
+//! loopback-only DevTools port and the picker only fills the composer.
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -26,7 +25,7 @@ const EMOJI_DATA: &str = include_str!("../assets/emoji-data.json");
 const DEFAULT_PORT: u16 = 9222;
 const VAULT_URL: &str = "https://imageclipboard-vault.surge.sh";
 
-/// When the hook is stopped (Ctrl+C / closing its window), restart Discord
+/// When DFN is stopped (Ctrl+C / closing its window), restart Discord
 /// normally so the debugging port doesn't stay open. `--no-restore` turns
 /// this off.
 static RESTORE_ON_EXIT: AtomicBool = AtomicBool::new(true);
@@ -62,7 +61,7 @@ fn main() {
                 return;
             }
             "--version" | "-V" => {
-                println!("free-nitro-hook {}", env!("CARGO_PKG_VERSION"));
+                println!("dfn {}", env!("CARGO_PKG_VERSION"));
                 return;
             }
             other => {
@@ -78,11 +77,11 @@ fn main() {
     if restore {
         match restart_discord_normal() {
             Ok(()) => {
-                println!("[hook] Discord restarted normally — the debugging port is closed and the button is gone.");
+                println!("[dfn] Discord restarted normally — the debugging port is closed and the button is gone.");
                 return;
             }
             Err(e) => {
-                eprintln!("[hook] could not restart Discord: {e}");
+                eprintln!("[dfn] could not restart Discord: {e}");
                 std::process::exit(1);
             }
         }
@@ -109,17 +108,17 @@ fn main() {
         match connect_discord(port) {
             Ok(mut cdp) => match remove_button(&mut cdp) {
                 Ok(state) => {
-                    println!("[hook] button {state}. You can close this window.");
+                    println!("[dfn] button {state}. You can close this window.");
                     return;
                 }
                 Err(e) => {
-                    eprintln!("[hook] could not remove the button: {e}");
+                    eprintln!("[dfn] could not remove the button: {e}");
                     std::process::exit(1);
                 }
             },
             Err(e) => {
-                eprintln!("[hook] {e}");
-                eprintln!("[hook] Discord isn't reachable with debugging enabled, so there is nothing to remove.");
+                eprintln!("[dfn] {e}");
+                eprintln!("[dfn] Discord isn't reachable with debugging enabled, so there is nothing to remove.");
                 std::process::exit(1);
             }
         }
@@ -137,10 +136,10 @@ fn main() {
             Ok(mut cdp) => match install(&mut cdp, &source) {
                 Ok(state) => {
                     println!(
-                        "[hook] ready ({state}) — happy-face button injected (debug port: 127.0.0.1:{port}, loopback only)."
+                        "[dfn] ready ({state}) — DFN button injected (debug port: 127.0.0.1:{port}, loopback only)."
                     );
                     println!(
-                        "[hook] keep this window open: it re-adds the button after every reload. Press Ctrl+C to stop."
+                        "[dfn] keep this window open: it re-adds the button after every reload. Press Ctrl+C to stop."
                     );
                     last_note.clear();
                     // Block until Discord goes away (or Ctrl+C exits the process).
@@ -184,22 +183,22 @@ fn main() {
 #[cfg(windows)]
 extern "system" fn on_ctrl(_ctrl_type: u32) -> i32 {
     if RESTORE_ON_EXIT.load(Ordering::SeqCst) {
-        println!("\n[hook] stopping — restarting Discord normally so the debugging port closes…");
+        println!("\n[dfn] stopping — restarting Discord normally so the debugging port closes…");
         match restart_discord_normal() {
-            Ok(()) => println!("[hook] Discord restarted normally — button, picker and debug port are gone."),
+            Ok(()) => println!("[dfn] Discord restarted normally — button, picker and debug port are gone."),
             Err(e) => println!(
-                "[hook] could not restart Discord automatically ({e}); run `free-nitro-hook --restore` or restart Discord by hand."
+                "[dfn] could not restart Discord automatically ({e}); run `dfn --restore` or restart Discord by hand."
             ),
         }
     } else {
         println!(
-            "\n[hook] stopped. The button keeps working until Discord reloads, and the debugging port stays open until Discord restarts (run `free-nitro-hook --restore` to close it now)."
+            "\n[dfn] stopped. The button keeps working until Discord reloads, and the debugging port stays open until Discord restarts (run `dfn --restore` to close it now)."
         );
     }
     std::process::exit(0);
 }
 
-/// Ctrl+C / closing the hook window: restore Discord (unless --no-restore) and quit.
+/// Ctrl+C / closing the DFN window: restore Discord (unless --no-restore) and quit.
 #[cfg(windows)]
 fn install_ctrl_handler() {
     #[link(name = "kernel32")]
@@ -221,24 +220,24 @@ fn install_ctrl_handler() {
 
 fn say(last: &mut String, msg: String) {
     if *last != msg {
-        println!("[hook] {msg}");
+        println!("[dfn] {msg}");
         *last = msg;
     }
 }
 
 fn print_banner() {
-    println!("Free Nitro Emoji hook {}", env!("CARGO_PKG_VERSION"));
-    println!("  Debug port         : loopback only (127.0.0.1, never the LAN)");
-    println!("  Emoji vault        : {VAULT_URL}");
+    println!("DFN — Discord Animated Emoji (Free) {}", env!("CARGO_PKG_VERSION"));
+    println!("  Debug port  : loopback only (127.0.0.1, never the LAN)");
+    println!("  Vault       : {VAULT_URL}");
     println!();
 }
 
 fn print_help() {
     println!(
-        "Free Nitro Emoji hook {}
+        "DFN — Discord Animated Emoji (Free) {}
 
 USAGE:
-  free-nitro-hook [OPTIONS]
+  dfn [OPTIONS]
 
 OPTIONS:
   --port <PORT>     Attach to / relaunch Discord on this debugging port
@@ -246,9 +245,9 @@ OPTIONS:
                     relaunch on a random loopback port)
   --relaunch        If Discord isn't listening, restart it with debugging on (default)
   --no-relaunch     Never touch Discord; just wait for it to become reachable
-  --remove          Remove the happy-face button from the running Discord and exit
+  --remove          Remove the DFN button from the running Discord and exit
   --restore         Restart Discord normally (closes the debugging port) and exit
-  --no-restore      When the hook stops, leave Discord running with debugging on
+  --no-restore      When DFN stops, leave Discord running with debugging on
   -h, --help        Show this help
   -V, --version     Show the version
 
@@ -256,22 +255,22 @@ WHAT IT DOES:
   1. Finds the running Discord desktop client via the DevTools protocol.
   2. Injects a happy-face button at the end of the composer toolbar
      (next to GIF / Sticker / Emoji / Apps).
-  3. Clicking it opens a glassy picker with 8,000+ animated & static emojis
-     from 33 packs. Picking one pastes its direct image link into the chat
-     (and with Auto-send on + an empty box, presses Enter to post it).
+  3. Clicking it opens a picker with 8,000+ animated & static emojis from
+     33 packs. Picking one inserts a masked markdown link ([.](cdn…)) into
+     the message box. You press Enter yourself — DFN never sends messages.
   4. Keeps watching Discord and re-injects the button after reloads.
-  5. When you stop the hook (Ctrl+C / close its window) it restarts Discord
+  5. When you stop DFN (Ctrl+C / close its window) it restarts Discord
      normally, so the debugging port is closed again.
 
 SECURITY:
   - The debugging port is bound to 127.0.0.1 only: phones and other devices
     on your Wi-Fi/LAN cannot connect to it.
-  - The hook relaunches Discord on a random loopback port (not 9222) and no
-    longer passes --remote-allow-origins=*.
-  - Still, any program running on THIS PC could use the open port while the
-    hook runs. Stop the hook when you're done (or run --restore).
+  - DFN relaunches Discord on a random loopback port (not 9222) and never
+    passes --remote-allow-origins=*.
+  - Still, any program running on THIS PC could use the open port while
+    DFN runs. Stop DFN when you're done (or run --restore).
 
-The whole project lives at:
+Project:
   https://github.com/sgdev-official/discord-free-nitro-animated-emoji",
         env!("CARGO_PKG_VERSION")
     );
@@ -365,8 +364,8 @@ fn pump(cdp: &mut Cdp, running: &AtomicBool) -> String {
 
 fn install(cdp: &mut Cdp, source: &str) -> Result<String, String> {
     // A previous `--remove` may have left the "disabled" flag behind; a fresh
-    // hook launch always re-enables the button.
-    cdp.eval("(function(){window.__freeNitroHookDisabled=false;return 'ok'})()")?;
+    // DFN launch always re-enables the button.
+    cdp.eval("(function(){window.__dfnDisabled=false;window.__freeNitroHookDisabled=false;return 'ok'})()")?;
     // Survive page reloads: register the injector for every new document.
     cdp.call("Page.enable", json!({}))?;
     cdp.call("Page.addScriptToEvaluateOnNewDocument", json!({ "source": source }))?;
@@ -382,11 +381,11 @@ fn install(cdp: &mut Cdp, source: &str) -> Result<String, String> {
 
 fn remove_button(cdp: &mut Cdp) -> Result<String, String> {
     // Disconnect our observer/UI; the session then ends, which also drops the
-    // "on new document" registration added by earlier hook runs.
-    // The flag makes any still-running hook instance back off (otherwise its
+    // "on new document" registration added by earlier DFN runs.
+    // The flag makes any still-running DFN instance back off (otherwise its
     // MutationObserver would simply put the button back); a fresh launch clears it.
     let res = cdp.eval(
-        "(function(){window.__freeNitroHookDisabled=true;var h=window.__freeNitroEmojiHook;if(!h)return 'was not installed';return h.remove();})()",
+        "(function(){window.__dfnDisabled=true;var h=window.__dfn;if(!h)return 'was not installed';return h.remove();})()",
     )?;
     Ok(res.as_str().unwrap_or("removed").to_string())
 }
@@ -536,7 +535,7 @@ fn can_relaunch(_port: u16) -> bool {
 #[cfg(not(windows))]
 fn can_relaunch(port: u16) -> bool {
     eprintln!(
-        "[hook] Discord isn't listening on port {port}. Start Discord with `--remote-debugging-port={port}` and run the hook again."
+        "[dfn] Discord isn't listening on port {port}. Start Discord with `--remote-debugging-port={port}` and run DFN again."
     );
     false
 }
@@ -672,7 +671,7 @@ mod discord_app {
             }
         }
         if kill_running(&image) {
-            println!("[hook] closing the running Discord ({image}) so it can restart with debugging on 127.0.0.1…");
+            println!("[dfn] closing the running Discord ({image}) so it can restart with debugging on 127.0.0.1…");
         }
         spawn_detached(
             &exe,

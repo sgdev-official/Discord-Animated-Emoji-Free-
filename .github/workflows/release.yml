@@ -33,18 +33,18 @@ jobs:
       - name: Smoke test (version + help)
         working-directory: hook
         run: |
-          .\target\release\free-nitro-hook.exe --version
-          .\target\release\free-nitro-hook.exe --help | Select-Object -First 6
+          .\target\release\dfn.exe --version
+          .\target\release\dfn.exe --help | Select-Object -First 6
 
       - name: Stage portable exe + SHA-256 checksum
         working-directory: hook
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $exe = "dist/free-nitro-hook-windows-x64.exe"
-          Copy-Item target\release\free-nitro-hook.exe $exe -Force
+          $exe = "dist/dfn-windows-x64.exe"
+          Copy-Item target\release\dfn.exe $exe -Force
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  free-nitro-hook-windows-x64.exe" | Set-Content dist\SHA256SUMS.txt -Encoding ascii
+          "$hash  dfn-windows-x64.exe" | Set-Content dist\SHA256SUMS.txt -Encoding ascii
           Write-Host "SHA-256 $hash"
 
       - name: Publish GitHub Release
@@ -56,15 +56,15 @@ jobs:
           $existing = gh release view $tag --json url 2>$null
           if ($LASTEXITCODE -eq 0 -and $existing) {
             Write-Host "Release $tag already exists; syncing assets and notes."
-            gh release upload $tag hook/dist/free-nitro-hook-windows-x64.exe hook/dist/SHA256SUMS.txt --clobber
+            gh release upload $tag hook/dist/dfn-windows-x64.exe hook/dist/SHA256SUMS.txt --clobber
             if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
             gh release edit $tag --notes-file .github/release-notes.md
             if ($LASTEXITCODE -ne 0) { throw "gh release edit failed" }
           } else {
             gh release create $tag `
-              "hook/dist/free-nitro-hook-windows-x64.exe#Portable Windows x64 executable" `
+              "hook/dist/dfn-windows-x64.exe#Portable Windows x64 executable" `
               "hook/dist/SHA256SUMS.txt#SHA-256 checksum" `
-              --title "Free Nitro Emoji hook $tag — portable Windows exe" `
+              --title "DFN $tag — Discord Animated Emoji (Free)" `
               --notes-file .github/release-notes.md `
               --verify-tag
             if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }

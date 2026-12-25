@@ -23,10 +23,10 @@ jobs:
         run: cargo build --release --locked
       - name: Smoke test (version + help)
         run: |
-          .\target\release\free-nitro-hook.exe --version
-          .\target\release\free-nitro-hook.exe --help | Select-Object -First 4
+          .\target\release\dfn.exe --version
+          .\target\release\dfn.exe --help | Select-Object -First 4
       - uses: actions/upload-artifact@v4
         with:
-          name: free-nitro-hook-windows-x64
-          path: hook/target/release/free-nitro-hook.exe
+          name: dfn-windows-x64
+          path: hook/target/release/dfn.exe
           if-no-files-found: error

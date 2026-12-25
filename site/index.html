@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Free Nitro Emoji — animated emojis in Discord, no Nitro needed</title>
-  <meta name="description" content="A tiny happy-face button for the Discord desktop composer. Pick from 8,241 emojis (1,979 animated), paste the emoji link into chat and send it — no Nitro needed.">
+  <title>DFN — Discord Animated Emoji (Free) for Windows</title>
+  <meta name="description" content="DFN adds a happy-face emoji picker to the Discord desktop composer. Pick from 8,241 emojis, insert a masked markdown link into your message, and press Enter yourself.">
   <meta name="theme-color" content="#0b0d1c">
-  <meta property="og:title" content="Free Nitro Emoji — send animated emojis without Nitro">
-  <meta property="og:description" content="One happy-face button in Discord. 8,241 emojis across 33 packs, pasted and posted for you. Free, open source, no admin rights.">
+  <meta property="og:title" content="DFN — Discord Animated Emoji (Free)">
+  <meta property="og:description" content="A happy-face emoji picker for the Discord desktop app. 8,241 emojis across 33 packs, inserted as a clean markdown link. Free, open source, no admin rights.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://dfn.sgdev.is-a.bot/">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
@@ -27,7 +27,7 @@
 
   <header class="site-head">
     <div class="wrap head-in">
-      <a class="brand" href="#top" aria-label="Free Nitro Emoji home">
+      <a class="brand" href="#top" aria-label="DFN home">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none">
             <defs>
@@ -41,7 +41,7 @@
             <path d="M20.2 1.4l.7 1.7 1.7.7-1.7.7-.7 1.7-.7-1.7-1.7-.7 1.7-.7z" fill="#fde68a"/>
           </svg>
         </span>
-        <span class="brand-text">Free Nitro <em>Emoji</em></span>
+        <span class="brand-text">DFN</span>
       </a>
       <nav class="nav" aria-label="Main">
         <a href="#how">How it works</a>
@@ -50,7 +50,7 @@
         <a href="#safety">Safety</a>
         <a href="https://github.com/sgdev-official/discord-free-nitro-animated-emoji" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
       </nav>
-      <a class="btn btn-primary btn-sm head-cta" href="#install">Get the hook</a>
+      <a class="btn btn-primary btn-sm head-cta" href="#install">Get DFN</a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="mobile-nav" aria-label="Open navigation menu">
         <span></span><span></span>
       </button>
@@ -67,9 +67,9 @@
   <main id="main">
     <section class="hero wrap" id="top">
       <div class="hero-copy">
-        <p class="eyebrow"><span class="pulse" aria-hidden="true"></span> Windows 10/11 · PowerShell installer · v0.1.5</p>
-        <h1>Send animated emojis.<br><span class="grad">No Nitro needed.</span></h1>
-        <p class="lede">A tiny happy-face button for the Discord desktop composer. Click it, pick from <strong>8,241 emojis</strong> in 33 packs — the emoji's link is pasted into chat and posted for you.</p>
+        <p class="eyebrow"><span class="pulse" aria-hidden="true"></span> Windows 10/11 · PowerShell installer · v0.2.0</p>
+        <h1>Send animated emojis.<br><span class="grad">One click, one Enter.</span></h1>
+        <p class="lede">A happy-face button for the Discord desktop composer. Pick from <strong>8,241 emojis</strong> in 33 packs — DFN inserts a masked markdown link into your message, and you press Enter when you're ready.</p>
         <div class="cta-row">
           <a class="btn btn-primary" href="#install">Install with one command
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg>
@@ -78,19 +78,20 @@
         </div>
         <ul class="trust" aria-label="Highlights">
           <li>No admin rights</li>
+          <li>No auto-send</li>
           <li>No token reading</li>
           <li>Open source · MIT / Apache-2.0</li>
         </ul>
       </div>
 
       <div class="hero-art">
-        <div class="picker-mock" role="img" aria-label="Preview of the emoji picker: 1,979 animated emojis in a glassy panel with search, filter chips, a pack dropdown, an emoji grid and an Auto-send switch.">
+        <div class="picker-mock" role="img" aria-label="Preview of the DFN emoji picker: animated emojis in a glassy panel with search, filter chips, a pack dropdown, an emoji grid and a hint that says click inserts.">
           <div class="mock-head">
             <div class="mock-brand">
               <span class="mock-logo" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none"><use href="#hg"/><circle cx="11.6" cy="12.4" r="8.4" stroke="url(#hg)" stroke-width="1.9"/><path d="M7.8 10.6c.5-.85 1.35-.85 1.85 0M13.55 10.6c.5-.85 1.35-.85 1.85 0" stroke="url(#hg)" stroke-width="1.9" stroke-linecap="round"/><path d="M8.1 14.3c.85 1.7 2.1 2.55 3.5 2.55s2.65-.85 3.5-2.55" stroke="url(#hg)" stroke-width="1.9" stroke-linecap="round"/></svg>
               </span>
-              <div><b>Free Nitro Emoji</b><small>Animated emojis, no Nitro needed</small></div>
+              <div><b>DFN</b><small>Discord Animated Emoji (Free)</small></div>
             </div>
             <div class="mock-actions" aria-hidden="true"><span class="mock-vault">Vault ↗</span><span class="mock-x">×</span></div>
           </div>
@@ -109,11 +110,10 @@
           </div>
           <div class="mock-foot" aria-hidden="true">
             <span class="mock-count">1,979 emojis</span>
-            <span class="mock-auto"><i></i>Auto-send</span>
-            <span class="mock-hint">Click sends · Shift-click copies</span>
+            <span class="mock-hint">Click inserts · Shift-click copies</span>
           </div>
         </div>
-        <div class="float-tag tag-a" aria-hidden="true"><span class="tag-dot"></span> Pasted &amp; sent to chat</div>
+        <div class="float-tag tag-a" aria-hidden="true"><span class="tag-dot"></span> Inserted cleanly · you press Enter</div>
         <div class="float-tag tag-b" aria-hidden="true">1,979 animated GIFs</div>
         <div class="float-emoji emoji-1" aria-hidden="true">🐸</div>
         <div class="float-emoji emoji-2" aria-hidden="true">✨</div>
@@ -147,7 +147,7 @@
         <li class="step">
           <span class="step-num">03</span>
           <h3>Pick an emoji</h3>
-          <p>With an empty message box, the link is pasted and sent for you. Already typing a draft? The link is appended and nothing is sent until you press Enter.</p>
+          <p>DFN inserts a masked markdown link at the end of your message. Nothing is sent automatically — press Enter in Discord when you're ready.</p>
         </li>
       </ol>
     </section>
@@ -155,8 +155,8 @@
     <section class="wrap section" id="features">
       <div class="sec-head">
         <p class="eyebrow">What's inside</p>
-        <h2>Small hook. Big emoji energy.</h2>
-        <p class="sec-lede">Everything is bundled into one tiny executable and one injected picker. The hook makes no network requests.</p>
+        <h2>Small app. Clean picker.</h2>
+        <p class="sec-lede">Everything is bundled into one tiny executable and one self-contained picker. DFN makes no network requests and builds its UI in its own shadow root.</p>
       </div>
       <div class="feature-grid">
         <article class="card feature-card">
@@ -170,9 +170,9 @@
           <p>Filter by pack name or emoji ID, or jump straight to a pack in the dropdown.</p>
         </article>
         <article class="card feature-card">
-          <span class="f-icon" aria-hidden="true">➤</span>
-          <h3>Auto-send, or just insert</h3>
-          <p>On by default for empty message boxes. Flip it off in the picker footer to only paste the link and press Enter yourself.</p>
+          <span class="f-icon" aria-hidden="true">⌨</span>
+          <h3>You stay in control</h3>
+          <p>There is no auto-send. A click only inserts the masked markdown link; you always press Enter yourself.</p>
         </article>
         <article class="card feature-card">
           <span class="f-icon" aria-hidden="true">★</span>
@@ -182,7 +182,7 @@
         <article class="card feature-card">
           <span class="f-icon" aria-hidden="true">⧉</span>
           <h3>Shift-click copies</h3>
-          <p>Need the link instead of a message? Shift-click or right-click a tile to copy it to your clipboard.</p>
+          <p>Need the markup instead of an insert? Shift-click or right-click a tile to copy the markdown link to your clipboard.</p>
         </article>
         <article class="card feature-card">
           <span class="f-icon" aria-hidden="true">◈</span>
@@ -200,10 +200,10 @@
           <p class="sec-lede">Open <strong>Windows Terminal</strong> or <strong>PowerShell</strong> and run this. It is safe to re-run to update; no administrator password is needed.</p>
           <div class="install-note">
             <span aria-hidden="true">!</span>
-            <p>First run restarts Discord so the hook can attach. Send any unsent draft first. Windows SmartScreen may warn because the exe is unsigned.</p>
+            <p>First run restarts Discord so DFN can attach. Send any unsent draft first. Windows SmartScreen may warn because the exe is unsigned.</p>
           </div>
           <ul class="checklist">
-            <li>Installs to <code>%LOCALAPPDATA%\Programs\FreeNitroEmoji</code></li>
+            <li>Installs to <code>%LOCALAPPDATA%\Programs\DFN</code></li>
             <li>Verifies the exe's SHA-256 checksum from GitHub Releases</li>
             <li>Adds Start Menu &amp; Desktop shortcuts (optional)</li>
           </ul>
@@ -226,14 +226,14 @@
             <ul>
               <li><a href="https://github.com/sgdev-official/discord-free-nitro-animated-emoji/releases/latest" rel="noopener">Download the portable <code>.exe</code> from Releases <span aria-hidden="true">↗</span></a> and double-click it.</li>
               <li><a href="https://dfn.sgdev.is-a.bot/install.ps1" rel="noopener">View install.ps1</a> — read the script before running it.</li>
-              <li>After installing, launch <strong>Free Nitro Emoji Hook</strong> from the Start Menu or Desktop.</li>
+              <li>After installing, launch <strong>DFN</strong> from the Start Menu or Desktop — or run <code>dfn.exe</code> directly.</li>
             </ul>
           </div>
           <div class="manual-checksum">
             <p>Verify a manual download in PowerShell:</p>
-            <pre><code>Get-FileHash .\free-nitro-hook-windows-x64.exe -Algorithm SHA256</code></pre>
+            <pre><code>Get-FileHash .\dfn-windows-x64.exe -Algorithm SHA256</code></pre>
           </div>
-          <p class="panel-foot">Uninstall: use the <strong>Uninstall Free Nitro Emoji Hook</strong> shortcut in the Start Menu, or run <code>install.ps1 -Uninstall</code>, or just remove the app folder. Stop the hook with <strong>Ctrl+C</strong> in its window first to close the debug port and restore Discord.</p>
+          <p class="panel-foot">Uninstall: use the <strong>Uninstall DFN</strong> shortcut in the Start Menu, or run <code>install.ps1 -Uninstall</code>, or just remove the app folder. Stop DFN with <strong>Ctrl+C</strong> in its window first to close the debug port and restore Discord.</p>
         </div>
       </div>
     </section>
@@ -242,15 +242,15 @@
       <div class="sec-head">
         <p class="eyebrow">Straight talk</p>
         <h2>How it works &amp; what to know.</h2>
-        <p class="sec-lede">This is a local client modification, not a Nitro unlock. Here is exactly what it touches and what it doesn't.</p>
+        <p class="sec-lede">DFN is a local UI helper for your own Discord desktop app. Here is exactly what it touches and what it doesn't.</p>
       </div>
       <div class="safety-grid">
         <article class="card safe-card">
-          <h3><span class="badge ok">✓</span> What the hook does</h3>
+          <h3><span class="badge ok">✓</span> What DFN does</h3>
           <ul>
             <li>Adds a button and picker inside your own Discord desktop client over the official loopback DevTools protocol.</li>
-            <li>Pastes a public <code>cdn.discordapp.com</code> emoji link into the message box, and optionally presses Enter.</li>
-            <li>Uses a random <code>127.0.0.1</code> debugging port and clears it when you stop the hook.</li>
+            <li>Inserts a masked markdown link to a public <code>cdn.discordapp.com</code> emoji URL into the message box. You press Enter.</li>
+            <li>Uses a random <code>127.0.0.1</code> debugging port and clears it when you stop DFN.</li>
           </ul>
         </article>
         <article class="card safe-card">
@@ -259,18 +259,19 @@
             <li>Never reads your Discord token, password, cookies or message history.</li>
             <li>Never patches Discord's installed files or downloads anything at runtime.</li>
             <li>Never sends your data to a third-party server. The emoji index is baked into the exe.</li>
+            <li>Never sends messages automatically or presses Enter for you.</li>
           </ul>
         </article>
         <article class="card safe-card warn-card">
           <h3><span class="badge warn">!</span> Be aware</h3>
           <ul>
-            <li>Client modification and automated sending may be against Discord's Terms of Service — use at your own risk.</li>
-            <li>Don't spam emojis or messages. Prefer Auto-send off if you want to stay closest to manual pasting.</li>
-            <li>While the hook runs, other programs on this PC could use the open debugging port. Stop the hook when you're done.</li>
+            <li>Client modification may be against Discord's Terms of Service — use at your own risk.</li>
+            <li>Don't spam emojis or messages. DFN never auto-sends, so every message is your own deliberate Enter.</li>
+            <li>While DFN runs, other programs on this PC could use the open debugging port. Stop DFN when you're done.</li>
           </ul>
         </article>
       </div>
-      <p class="disclaimer">Not affiliated with or endorsed by Discord. The emoji effect is a normal message containing an emoji CDN link which Discord unfurls. More detail in the <a href="https://github.com/sgdev-official/discord-free-nitro-animated-emoji/blob/main/ARCH.md" rel="noopener">architecture notes</a>.</p>
+      <p class="disclaimer">Not affiliated with or endorsed by Discord. DFN does not unlock Nitro. It inserts a normal message containing a masked markdown link to a Discord CDN emoji URL. More detail in the <a href="https://github.com/sgdev-official/discord-free-nitro-animated-emoji/blob/main/ARCH.md" rel="noopener">architecture notes</a>.</p>
     </section>
   </main>
 
@@ -281,9 +282,9 @@
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><circle cx="11.6" cy="12.4" r="8.4" stroke="url(#hg)" stroke-width="1.9"/><path d="M7.8 10.6c.5-.85 1.35-.85 1.85 0M13.55 10.6c.5-.85 1.35-.85 1.85 0" stroke="url(#hg)" stroke-width="1.9" stroke-linecap="round"/><path d="M8.1 14.3c.85 1.7 2.1 2.55 3.5 2.55s2.65-.85 3.5-2.55" stroke="url(#hg)" stroke-width="1.9" stroke-linecap="round"/></svg>
           </span>
-          <span class="brand-text">Free Nitro <em>Emoji</em></span>
+          <span class="brand-text">DFN</span>
         </a>
-        <p>A small open-source hook for Discord desktop on Windows.</p>
+        <p>DFN — Discord Animated Emoji (Free). A small open-source picker for Discord desktop on Windows.</p>
       </div>
       <nav class="foot-links" aria-label="Footer">
         <div>

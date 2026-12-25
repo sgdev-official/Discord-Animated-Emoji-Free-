@@ -1,10 +1,13 @@
-/* Free Nitro Emoji — Discord composer button hook (injected into the Discord renderer). */
+/* DFN — Discord Animated Emoji (Free) composer picker for the Discord desktop app. */
 (function () {
   'use strict';
   var DATA = __IC_EMOJI_DATA__;
-  var VERSION = '1.0.3';
-  var NS = '__freeNitroEmojiHook';
-  var ATTR = 'data-ic-hook-btn';
+  var VERSION = '1.0.4';
+  var NS = '__dfn';
+  var LEGACY_NS = '__freeNitroEmojiHook';
+  var ATTR = 'data-dfn-btn';
+  var HOST_ID = 'dfn-root';
+  var STYLE_ID = 'dfn-style';
   var VAULT = 'https://imageclipboard-vault.surge.sh';
   var FAV_KEY = 'favs';
   var RECENT_KEY = 'recent';
@@ -52,13 +55,11 @@
   var state = {
     open: false, filter: 'animated', pack: -1, query: '',
     list: [], rendered: 0,
-    autoSend: store().autoSend !== false,
     favs: loadList(FAV_KEY), recent: loadList(RECENT_KEY)
   };
 
   var btnRef = null, host = null, shadow = null, panel = null, grid = null, searchInput = null,
-      packSelect = null, backdrop = null, countEl = null, emptyEl = null, toastEl = null,
-      autoBtn = null, hintEl = null;
+      packSelect = null, backdrop = null, countEl = null, emptyEl = null, toastEl = null;
   var toastTimer = 0, scanTimer = 0, observer = null;
   var prevStyle = null, prevBodyObserver = null;
 
@@ -73,14 +74,14 @@
 
   // ---- light-DOM styles for the toolbar button -------------------------------
   var LIGHT_CSS = '' +
-    '.ic-hook-trigger{display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;margin:0;border:0;border-radius:8px;background:transparent;cursor:pointer;position:relative;transition:background-color .15s ease,transform .12s ease;}' +
-    '.ic-hook-trigger:hover{background:var(--background-modifier-hover,rgba(255,255,255,.08));}' +
-    '.ic-hook-trigger:active{transform:scale(.92);}' +
-    '.ic-hook-trigger[aria-expanded="true"]{background:var(--background-modifier-selected,rgba(255,255,255,.1));}' +
-    '.ic-hook-trigger:focus-visible{outline:2px solid #a78bfa;outline-offset:1px;}' +
-    '.ic-hook-trigger svg{width:24px;height:24px;display:block;overflow:visible;filter:drop-shadow(0 1px 3px rgba(129,140,248,.35));}' +
-    '.ic-hook-trigger:hover svg{filter:drop-shadow(0 0 7px rgba(244,114,182,.65));}' +
-    '[data-ic-hook-btn]{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;}';
+    '.dfn-trigger{display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;margin:0;border:0;border-radius:8px;background:transparent;cursor:pointer;position:relative;transition:background-color .15s ease,transform .12s ease;}' +
+    '.dfn-trigger:hover{background:var(--background-modifier-hover,rgba(255,255,255,.08));}' +
+    '.dfn-trigger:active{transform:scale(.92);}' +
+    '.dfn-trigger[aria-expanded="true"]{background:var(--background-modifier-selected,rgba(255,255,255,.1));}' +
+    '.dfn-trigger:focus-visible{outline:2px solid #a78bfa;outline-offset:1px;}' +
+    '.dfn-trigger svg{width:24px;height:24px;display:block;overflow:visible;filter:drop-shadow(0 1px 3px rgba(129,140,248,.35));}' +
+    '.dfn-trigger:hover svg{filter:drop-shadow(0 0 7px rgba(244,114,182,.65));}' +
+    '[data-dfn-btn]{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;}';
 
   // ---- shadow-DOM styles -----------------------------------------------------
   var SHADOW_CSS = `
@@ -101,7 +102,7 @@
 .logo{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:11px;background:linear-gradient(135deg,rgba(251,191,36,.2),rgba(244,114,182,.2) 45%,rgba(129,140,248,.24));border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
 .logo svg{width:24px;height:24px;display:block}
 .title{font-size:15px;font-weight:700;letter-spacing:-.01em;color:#fff;white-space:nowrap}
-.sub{font-size:11.5px;color:#9aa1c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+.sub{font-size:11.5px;color:#9aa1c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px}
 .head-actions{display:flex;align-items:center;gap:5px;flex:none}
 .vault{font-size:11.5px;font-weight:600;color:#c7d2fe;text-decoration:none;padding:5px 9px;border-radius:8px;border:1px solid rgba(199,210,254,.22);background:rgba(129,140,248,.1);transition:background .12s,color .12s;white-space:nowrap}
 .vault:hover{background:rgba(129,140,248,.24);color:#fff}
@@ -144,25 +145,17 @@
 .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px 11px;border-top:1px solid rgba(255,255,255,.07);font-size:11px;color:#8b91b5}
 .foot .count{font-weight:600;color:#b8bedc;white-space:nowrap;flex:none}
 .foot .hint{flex:1 1 auto;min-width:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.auto{display:inline-flex;align-items:center;gap:6px;flex:none;font:inherit;font-weight:600;color:#b8bedc;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:4px 8px 4px 5px;cursor:pointer;white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
-.auto:hover{color:#fff;background:rgba(255,255,255,.09)}
-.auto .knob{position:relative;width:22px;height:12px;border-radius:999px;background:rgba(255,255,255,.2);transition:background .12s;flex:none}
-.auto .knob::after{content:"";position:absolute;left:1px;top:1px;width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.4);transition:transform .14s ease}
-.auto.on{color:#fff;border-color:rgba(167,139,250,.55);background:rgba(129,140,248,.2)}
-.auto.on .knob{background:linear-gradient(135deg,#fbbf24,#f472b6 50%,#818cf8)}
-.auto.on .knob::after{transform:translateX(10px)}
-.auto:focus-visible{outline:2px solid #a78bfa;outline-offset:2px}
 .toast{position:absolute;left:50%;bottom:46px;transform:translate(-50%,8px);opacity:0;pointer-events:none;padding:7px 13px;border-radius:999px;font-size:12px;font-weight:600;color:#0b0d1a;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;background:linear-gradient(135deg,#fde68a,#f9a8d4 48%,#a5b4fc);box-shadow:0 10px 30px rgba(0,0,0,.45);transition:opacity .16s ease,transform .16s ease;z-index:5}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 `;
   // ---- picker markup ---------------------------------------------------------
   var TPL = `
 <div class="backdrop"></div>
-<div class="panel" role="dialog" aria-label="Free Nitro Emoji picker">
+<div class="panel" role="dialog" aria-label="DFN emoji picker">
   <header class="head">
     <div class="brand">
       <span class="logo">${ICON}</span>
-      <div><div class="title">Free Nitro Emoji</div><div class="sub">Animated emojis, no Nitro needed</div></div>
+      <div><div class="title">DFN</div><div class="sub">Discord Animated Emoji (Free)</div></div>
     </div>
     <div class="head-actions">
       <a class="vault" href="${VAULT}" target="_blank" rel="noopener noreferrer" title="Open the full ImageClipboard Vault">Vault ↗</a>
@@ -191,8 +184,7 @@
   </div>
   <footer class="foot">
     <span class="count"></span>
-    <button class="auto on" type="button" role="switch" aria-checked="true" aria-label="Auto-send emojis" title="Send the link automatically when the message box is empty"><span class="knob"></span>Auto-send</button>
-    <span class="hint">Click sends · Shift-click copies</span>
+    <span class="hint">Click inserts · Shift-click copies</span>
   </footer>
   <div class="toast" role="status" aria-live="polite"></div>
 </div>`;
@@ -205,7 +197,7 @@
 
   function buildUi() {
     host = document.createElement('div');
-    host.id = 'ic-free-nitro-root';
+    host.id = HOST_ID;
     host.style.cssText = 'position:fixed;inset:0;z-index:2147483000;pointer-events:none;';
     shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<style>' + SHADOW_CSS + '</style>' + TPL;
@@ -218,9 +210,6 @@
     countEl = shadow.querySelector('.foot .count');
     emptyEl = shadow.querySelector('.empty');
     toastEl = shadow.querySelector('.toast');
-    autoBtn = shadow.querySelector('.auto');
-    hintEl = shadow.querySelector('.foot .hint');
-    refreshAuto();
 
     var opts = '<option value="-1">All packs</option>';
     DATA.packs.forEach(function (p, pi) {
@@ -237,12 +226,6 @@
     });
     shadow.querySelector('.close').addEventListener('click', function () { closePicker(true); });
     backdrop.addEventListener('click', function () { closePicker(false); });
-    autoBtn.addEventListener('click', function () {
-      state.autoSend = !state.autoSend;
-      store().autoSend = state.autoSend;
-      refreshAuto();
-      toast(state.autoSend ? 'Auto-send on — click an emoji to post it' : 'Auto-send off — click inserts in the message box');
-    });
     searchInput.addEventListener('input', function () { state.query = searchInput.value; render(true); });
     shadow.querySelectorAll('.chip').forEach(function (chip) {
       chip.addEventListener('click', function () {
@@ -274,19 +257,9 @@
       var tile = ev.target && ev.target.closest ? ev.target.closest('.tile') : null;
       if (!tile) return;
       ev.preventDefault();
-      copyText(urls[Number(tile.getAttribute('data-idx'))]).then(function () { toast('Link copied to clipboard'); });
+      copyText(markdownLink(urls[Number(tile.getAttribute('data-idx'))])).then(function () { toast('Markdown link copied to clipboard'); });
     });
     window.addEventListener('resize', function () { if (state.open) positionPanel(); });
-  }
-
-  function refreshAuto() {
-    if (!autoBtn) return;
-    autoBtn.classList.toggle('on', !!state.autoSend);
-    autoBtn.setAttribute('aria-checked', state.autoSend ? 'true' : 'false');
-    autoBtn.title = state.autoSend
-      ? 'Auto-send on: clicking an emoji posts the link when the message box is empty'
-      : 'Auto-send off: clicking an emoji inserts the link, press Enter to send';
-    if (hintEl) hintEl.textContent = state.autoSend ? 'Click sends · Shift-click copies' : 'Click inserts · Shift-click copies';
   }
 
   function refreshChips() {
@@ -516,57 +489,19 @@
     } catch (e) { return null; }
   }
 
-  // Send the typed message the way the Enter key does. Discord's Slate
-  // composer listens for keydown, so a bubbling synthetic Enter is enough.
-  function sendComposer(ed) {
-    try {
-      ed.focus();
-      var init = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true };
-      var mk = function (type) {
-        var ev = new KeyboardEvent(type, init);
-        try { Object.defineProperty(ev, 'keyCode', { get: function () { return 13; } }); } catch (e) {}
-        try { Object.defineProperty(ev, 'which', { get: function () { return 13; } }); } catch (e) {}
-        return ev;
-      };
-      ed.dispatchEvent(mk('keydown'));
-      ed.dispatchEvent(mk('keypress'));
-      ed.dispatchEvent(mk('keyup'));
-      return true;
-    } catch (e) { return false; }
-  }
-
+  // Inserting only: the user always presses Enter themselves, so DFN never
+  // sends a message or synthesises keyboard shortcuts.
   function pick(url, copyOnly) {
     pushRecent(url);
     var ed = copyOnly ? null : findEditor();
-    var hadDraft = ed ? plainText(ed).length > 0 : false;
     var link = markdownLink(url);
     if (ed && insertIntoComposer(link)) {
-      if (state.autoSend && !hadDraft) {
-        // Give Slate a beat to commit the pasted link, then press Enter the
-        // way a keyboard would. (A synthetic Enter is ignored while Slate's
-        // value is still empty, so the order matters.)
-        setTimeout(function () {
-          var cur = findEditor();
-          if (!cur || plainText(cur).indexOf(url) < 0) return; // link is already gone
-          sendComposer(cur);
-          toast('Sent to chat ✨');
-          // If Discord ignored the Enter, the link is still sitting in the
-          // message box — say so rather than claiming it was sent.
-          setTimeout(function () {
-            var after = findEditor();
-            if (after && plainText(after).indexOf(url) >= 0) toast('Inserted into your message — press Enter to send');
-          }, 400);
-        }, 70);
-      } else {
-        toast(hadDraft
-          ? 'Added to your message — press Enter to send'
-          : 'Inserted into your message — press Enter to send');
-      }
+      toast('Inserted into your message — press Enter to send');
       return;
     }
-    copyText(url).then(function (ok) {
-      if (copyOnly) toast(ok ? 'Link copied to clipboard' : 'Could not copy the link');
-      else toast(ok ? 'No chat box open — link copied, paste it in the chat' : 'Open a chat, then pick an emoji');
+    copyText(link).then(function (ok) {
+      if (copyOnly) toast(ok ? 'Markdown link copied to clipboard' : 'Could not copy the link');
+      else toast(ok ? 'No chat box open — markdown link copied, paste it in the chat' : 'Open a chat, then pick an emoji');
     });
   }
 
@@ -669,16 +604,30 @@
   }
 
   function ensureStyle() {
-    var st = document.getElementById('ic-hook-style');
+    var st = document.getElementById(STYLE_ID);
     if (!st) {
       st = document.createElement('style');
-      st.id = 'ic-hook-style';
+      st.id = STYLE_ID;
       (document.head || document.documentElement).appendChild(st);
     }
     if (st.textContent !== LIGHT_CSS) st.textContent = LIGHT_CSS;
   }
 
-  function isDisabled() { return window.__freeNitroHookDisabled === true; }
+  function isDisabled() { return window[NS + 'Disabled'] === true; }
+
+  function cleanupLegacy() {
+    try {
+      var old = window[LEGACY_NS];
+      if (old && typeof old.remove === 'function') old.remove();
+      delete window[LEGACY_NS];
+      delete window[LEGACY_NS + 'Store'];
+      delete window.__freeNitroHookDisabled;
+    } catch (e) {}
+    var oldRoot = document.getElementById('ic-free-nitro-root');
+    if (oldRoot) oldRoot.remove();
+    var oldStyle = document.getElementById('ic-hook-style');
+    if (oldStyle) oldStyle.remove();
+  }
 
   function ensureButton() {
     if (!document.body) return;
@@ -696,9 +645,9 @@
       slot.className = found.slot.className;
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'ic-hook-trigger';
-      btn.title = 'Free Nitro Emoji';
-      btn.setAttribute('aria-label', 'Free Nitro Emoji — open emoji picker');
+      btn.className = 'dfn-trigger';
+      btn.title = 'DFN — Discord Animated Emoji (Free)';
+      btn.setAttribute('aria-label', 'DFN — Discord Animated Emoji (Free): open emoji picker');
       btn.setAttribute('aria-haspopup', 'dialog');
       btn.setAttribute('aria-expanded', 'false');
       btn.innerHTML = ICON;
@@ -708,7 +657,7 @@
       slot.appendChild(btn);
       row.appendChild(slot);
     }
-    btnRef = slot.querySelector('.ic-hook-trigger');
+    btnRef = slot.querySelector('.dfn-trigger');
     if (state.open && btnRef) { btnRef.setAttribute('aria-expanded', 'true'); positionPanel(); }
   }
 
@@ -733,16 +682,17 @@
     try { if (btnRef) btnRef.setAttribute('aria-expanded', 'false'); } catch (e) {}
     var all = document.querySelectorAll('[' + ATTR + ']');
     for (var i = 0; i < all.length; i++) all[i].remove();
-    var st = document.getElementById('ic-hook-style');
+    var st = document.getElementById(STYLE_ID);
     if (st) st.remove();
     if (host) { try { host.remove(); } catch (e) {} }
-    host = shadow = panel = grid = searchInput = packSelect = backdrop = countEl = emptyEl = toastEl = autoBtn = hintEl = null;
+    host = shadow = panel = grid = searchInput = packSelect = backdrop = countEl = emptyEl = toastEl = null;
     btnRef = null;
     state.open = false;
   }
 
-  // `free-nitro-hook --remove` sets this flag so an already-running hook
-  // instance stops re-adding the button; a fresh hook launch clears it.
+  // `dfn --remove` sets this flag so another running DFN instance stops
+  // re-adding the button; a fresh launch clears it.
+  cleanupLegacy();
   if (isDisabled()) return 'disabled';
 
   // ---- public API ------------------------------------------------------------

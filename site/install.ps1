@@ -1,32 +1,32 @@
 <#
 .SYNOPSIS
-  Installs the Free Nitro Emoji hook for the Discord desktop app (Windows x64).
+  Installs DFN - Discord Animated Emoji (Free) for the Discord desktop app (Windows x64).
 
 .DESCRIPTION
   One-line install:
     irm https://dfn.sgdev.is-a.bot/install.ps1 | iex
 
   Downloads the latest portable exe and SHA256SUMS.txt from GitHub Releases,
-  verifies the checksum, installs to %LOCALAPPDATA%\Programs\FreeNitroEmoji,
-  creates Start Menu and Desktop shortcuts, and launches the hook.
+  verifies the checksum, installs to %LOCALAPPDATA%\Programs\DFN, creates Start
+  Menu and Desktop shortcuts, and launches DFN.
 
 .PARAMETER Version
-  Release to install: "latest" (default) or a tag such as "v0.1.3".
+  Release to install: "latest" (default) or a tag such as "v0.2.0".
 
 .PARAMETER InstallDir
   Override the install folder (advanced / testing).
 
 .PARAMETER NoLaunch
-  Install but do not start the hook.
+  Install but do not start DFN.
 
 .PARAMETER NoShortcuts
   Do not create Start Menu or Desktop shortcuts.
 
 .PARAMETER Uninstall
-  Stop the installed hook, restore Discord, and remove files and shortcuts.
+  Stop DFN, restore Discord, and remove files and shortcuts.
 
 .PARAMETER NoRestore
-  With -Uninstall: skip running "free-nitro-hook.exe --restore".
+  With -Uninstall: skip running "dfn.exe --restore".
 #>
 param(
   [string]$Version = 'latest',
@@ -42,13 +42,14 @@ $ProgressPreference = 'SilentlyContinue'
 
 $script:Repo = 'sgdev-official/discord-free-nitro-animated-emoji'
 $script:Site = 'https://dfn.sgdev.is-a.bot'
-$script:AssetName = 'free-nitro-hook-windows-x64.exe'
-$script:InstalledName = 'free-nitro-hook.exe'
-$script:ShortcutName = 'Free Nitro Emoji Hook.lnk'
-$script:StartFolderName = 'Free Nitro Emoji'
+$script:AssetName = 'dfn-windows-x64.exe'
+$script:InstalledName = 'dfn.exe'
+$script:ShortcutName = 'DFN.lnk'
+$script:StartFolderName = 'DFN'
+$script:LegacyInstallRoot = Join-Path $env:LOCALAPPDATA 'Programs\FreeNitroEmoji'
 
 if ([string]::IsNullOrWhiteSpace($InstallDir)) {
-  $script:InstallRoot = Join-Path $env:LOCALAPPDATA 'Programs\FreeNitroEmoji'
+  $script:InstallRoot = Join-Path $env:LOCALAPPDATA 'Programs\DFN'
 } else {
   $script:InstallRoot = [IO.Path]::GetFullPath($InstallDir)
 }
@@ -62,19 +63,27 @@ function Get-StartMenuDir {
   return (Join-Path $env:APPDATA ("Microsoft\Windows\Start Menu\Programs\" + $script:StartFolderName))
 }
 
+function Get-LegacyStartMenuDir {
+  return (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Free Nitro Emoji')
+}
+
 function Get-DesktopDir {
   $d = [Environment]::GetFolderPath('Desktop')
   if ([string]::IsNullOrWhiteSpace($d)) { $d = Join-Path $env:USERPROFILE 'Desktop' }
   return $d
 }
 
-function Get-RunningHook {
+function Get-RunningDfn {
   $found = @()
-  $all = @(Get-Process -Name 'free-nitro-hook' -ErrorAction SilentlyContinue)
+  $all = @(Get-Process -Name 'dfn', 'free-nitro-hook' -ErrorAction SilentlyContinue)
   foreach ($proc in $all) {
     $path = $null
     try { $path = $proc.Path } catch { }
     if ($path -and $path.StartsWith($script:InstallRoot, [StringComparison]::OrdinalIgnoreCase)) {
+      $found += $proc
+      continue
+    }
+    if ($path -and $script:LegacyInstallRoot -and $path.StartsWith($script:LegacyInstallRoot, [StringComparison]::OrdinalIgnoreCase)) {
       $found += $proc
     }
   }
@@ -117,7 +126,7 @@ function New-ShortcutFile {
 function Remove-Shortcuts {
   $paths = @(
     (Join-Path (Get-StartMenuDir) $script:ShortcutName),
-    (Join-Path (Get-StartMenuDir) 'Uninstall Free Nitro Emoji Hook.lnk'),
+    (Join-Path (Get-StartMenuDir) 'Uninstall DFN.lnk'),
     (Join-Path (Get-DesktopDir) $script:ShortcutName)
   )
   foreach ($p in $paths) {
@@ -125,53 +134,72 @@ function Remove-Shortcuts {
       try { Remove-Item -LiteralPath $p -Force -ErrorAction Stop } catch { }
     }
   }
-  $startDir = Get-StartMenuDir
-  if (Test-Path -LiteralPath $startDir) {
+  $dir = Get-StartMenuDir
+  if (Test-Path -LiteralPath $dir) {
     try {
-      if (@(Get-ChildItem -LiteralPath $startDir -Force).Count -eq 0) {
-        Remove-Item -LiteralPath $startDir -Force -ErrorAction Stop
+      if (@(Get-ChildItem -LiteralPath $dir -Force).Count -eq 0) {
+        Remove-Item -LiteralPath $dir -Force -ErrorAction Stop
       }
     } catch { }
   }
 }
 
-function Uninstall-Hook {
+function Remove-LegacyShortcuts {
+  $legacyDesktop = Join-Path (Get-DesktopDir) 'Free Nitro Emoji Hook.lnk'
+  if (Test-Path -LiteralPath $legacyDesktop) {
+    try { Remove-Item -LiteralPath $legacyDesktop -Force -ErrorAction Stop } catch { }
+  }
+  $legacyDir = Get-LegacyStartMenuDir
+  if (Test-Path -LiteralPath $legacyDir) {
+    try { Remove-Item -LiteralPath $legacyDir -Recurse -Force -ErrorAction Stop } catch { }
+  }
+}
+
+function Remove-DirectoryWithRetry {
+  param([string]$Path)
+  if (-not (Test-Path -LiteralPath $Path)) { return $true }
+  for ($i = 0; $i -lt 12 -and (Test-Path -LiteralPath $Path); $i++) {
+    try { Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop } catch { Start-Sleep -Milliseconds 400 }
+  }
+  return (-not (Test-Path -LiteralPath $Path))
+}
+
+function Uninstall-Dfn {
   Write-Host ''
-  Write-Host 'Free Nitro Emoji Hook - uninstall' -ForegroundColor Cyan
+  Write-Host 'DFN - uninstall' -ForegroundColor Cyan
   Write-Host "  Install folder : $($script:InstallRoot)"
 
-  $procs = @(Get-RunningHook)
+  $procs = @(Get-RunningDfn)
   foreach ($proc in $procs) {
-    Write-Host "[hook] Stopping running hook (PID $($proc.Id))..."
+    Write-Host "[dfn] Stopping running DFN (PID $($proc.Id))..."
     try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch { }
   }
   if ($procs.Count -gt 0) { Start-Sleep -Milliseconds 700 }
 
   if (-not $NoRestore -and (Test-Path -LiteralPath $script:InstalledExe)) {
-    Write-Host '[hook] Restarting Discord normally so the debug port closes...'
+    Write-Host '[dfn] Restarting Discord normally so the debug port closes...'
     try {
       & $script:InstalledExe --restore | Out-Null
     } catch {
-      Write-Host "[hook] Could not run --restore automatically: $($_.Exception.Message)" -ForegroundColor Yellow
-      Write-Host '[hook] Quit Discord and start it again to close the debug port.' -ForegroundColor Yellow
+      Write-Host "[dfn] Could not run --restore automatically: $($_.Exception.Message)" -ForegroundColor Yellow
+      Write-Host '[dfn] Quit Discord and start it again to close the debug port.' -ForegroundColor Yellow
     }
   }
 
   Remove-Shortcuts
-  if (Test-Path -LiteralPath $script:InstallRoot) {
-    for ($i = 0; $i -lt 12 -and (Test-Path -LiteralPath $script:InstallRoot); $i++) {
-      try { Remove-Item -LiteralPath $script:InstallRoot -Recurse -Force -ErrorAction Stop } catch { Start-Sleep -Milliseconds 400 }
-    }
+  Remove-LegacyShortcuts
+  if (-not (Remove-DirectoryWithRetry $script:InstallRoot)) {
+    throw "Could not remove $($script:InstallRoot). Close any running dfn.exe window and try again."
   }
-  if (Test-Path -LiteralPath $script:InstallRoot) {
-    throw "Could not remove $($script:InstallRoot). Close any running free-nitro-hook window and try again."
+  if ($script:LegacyInstallRoot -and ($script:LegacyInstallRoot -ne $script:InstallRoot) -and (Test-Path -LiteralPath $script:LegacyInstallRoot)) {
+    [void](Remove-DirectoryWithRetry $script:LegacyInstallRoot)
   }
-  Write-Host '[ok] Free Nitro Emoji Hook has been removed.' -ForegroundColor Green
+  Write-Host '[ok] DFN has been removed.' -ForegroundColor Green
 }
 
-function Install-Hook {
+function Install-Dfn {
   if (-not [Environment]::Is64BitOperatingSystem) {
-    throw 'Free Nitro Emoji Hook needs 64-bit Windows (Windows 10 or 11 x64).'
+    throw 'DFN needs 64-bit Windows (Windows 10 or 11 x64).'
   }
 
   $ver = $Version.Trim()
@@ -185,12 +213,12 @@ function Install-Hook {
   }
 
   Write-Host ''
-  Write-Host 'Free Nitro Emoji Hook - installer' -ForegroundColor Cyan
+  Write-Host 'DFN - Discord Animated Emoji (Free) - installer' -ForegroundColor Cyan
   Write-Host "  Release        : $label"
   Write-Host "  Install folder : $($script:InstallRoot)"
   Write-Host ''
 
-  $tmp = Join-Path ([IO.Path]::GetTempPath()) ('free-nitro-install-' + [Guid]::NewGuid().ToString('N'))
+  $tmp = Join-Path ([IO.Path]::GetTempPath()) ('dfn-install-' + [Guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $tmp -Force | Out-Null
   try {
     $sumFile = Join-Path $tmp 'SHA256SUMS.txt'
@@ -219,9 +247,9 @@ function Install-Hook {
     }
     Write-Host "[ok]  SHA-256 verified: $actual" -ForegroundColor Green
 
-    $procs = @(Get-RunningHook)
+    $procs = @(Get-RunningDfn)
     if ($procs.Count -gt 0) {
-      Write-Host '[3/4] Stopping the installed hook so the exe can be replaced...'
+      Write-Host '[3/4] Stopping the running DFN so the exe can be replaced...'
       foreach ($proc in $procs) {
         try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch { }
       }
@@ -233,7 +261,7 @@ function Install-Hook {
     try {
       Copy-Item -LiteralPath $exeFile -Destination $script:InstalledExe -Force -ErrorAction Stop
     } catch {
-      throw "Could not copy the exe to $($script:InstalledExe). Close any running free-nitro-hook window and try again. ($($_.Exception.Message))"
+      throw "Could not copy the exe to $($script:InstalledExe). Close any running dfn.exe window and try again. ($($_.Exception.Message))"
     }
     Write-Host "[ok]  Installed exe: $($script:InstalledExe)" -ForegroundColor Green
 
@@ -241,23 +269,30 @@ function Install-Hook {
       Write-Host '[4/4] Creating shortcuts...'
       $startDir = Get-StartMenuDir
       New-Item -ItemType Directory -Path $startDir -Force | Out-Null
-      New-ShortcutFile -LnkPath (Join-Path $startDir $script:ShortcutName) -TargetPath $script:InstalledExe -Description 'Launch Free Nitro Emoji Hook (keep its window open; Ctrl+C restores Discord)' -IconPath $script:InstalledExe
+      New-ShortcutFile -LnkPath (Join-Path $startDir $script:ShortcutName) -TargetPath $script:InstalledExe -Description 'Launch DFN - Discord Animated Emoji (Free). Keep its window open; Ctrl+C restores Discord.' -IconPath $script:InstalledExe
       # Surge serves .ps1 files as application/octet-stream, so PowerShell's
       # .Content is a byte[]; decode it before building the scriptblock.
       $uninstallArgs = '-NoProfile -ExecutionPolicy Bypass -Command "$r = Invoke-WebRequest -UseBasicParsing ''https://dfn.sgdev.is-a.bot/install.ps1''; $src = if ($r.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($r.Content) } else { [string]$r.Content }; & ([scriptblock]::Create($src)) -Uninstall"'
-      New-ShortcutFile -LnkPath (Join-Path $startDir 'Uninstall Free Nitro Emoji Hook.lnk') -TargetPath 'powershell.exe' -Arguments $uninstallArgs -Description 'Uninstall Free Nitro Emoji Hook' -IconPath $script:InstalledExe
+      New-ShortcutFile -LnkPath (Join-Path $startDir 'Uninstall DFN.lnk') -TargetPath 'powershell.exe' -Arguments $uninstallArgs -Description 'Uninstall DFN' -IconPath $script:InstalledExe
       $desktop = Get-DesktopDir
       if (Test-Path -LiteralPath $desktop) {
-        New-ShortcutFile -LnkPath (Join-Path $desktop $script:ShortcutName) -TargetPath $script:InstalledExe -Description 'Launch Free Nitro Emoji Hook' -IconPath $script:InstalledExe
+        New-ShortcutFile -LnkPath (Join-Path $desktop $script:ShortcutName) -TargetPath $script:InstalledExe -Description 'Launch DFN - Discord Animated Emoji (Free)' -IconPath $script:InstalledExe
       }
       Write-Host '[ok]  Start Menu and Desktop shortcuts created.' -ForegroundColor Green
+      # Clean up shortcuts left by the old Free Nitro Emoji installer.
+      Remove-LegacyShortcuts
     } else {
       Write-Host '[4/4] Skipping shortcuts (-NoShortcuts).'
     }
 
-    $others = @(Get-Process -Name 'free-nitro-hook' -ErrorAction SilentlyContinue)
+    # Remove files left by the old installer name, if present and unused.
+    if ($script:LegacyInstallRoot -and ($script:LegacyInstallRoot -ne $script:InstallRoot) -and (Test-Path -LiteralPath $script:LegacyInstallRoot)) {
+      [void](Remove-DirectoryWithRetry $script:LegacyInstallRoot)
+    }
+
+    $others = @(Get-Process -Name 'dfn' -ErrorAction SilentlyContinue)
     if ($others.Count -gt 0) {
-      Write-Host '[hook] Note: another free-nitro-hook copy is running from a different folder. Close it if you see two buttons.' -ForegroundColor Yellow
+      Write-Host '[dfn] Note: another DFN copy is running from a different folder. Close it if you see two buttons.' -ForegroundColor Yellow
     }
 
     if ($NoLaunch) {
@@ -265,10 +300,10 @@ function Install-Hook {
       Write-Host "[ok] Installed $label to $($script:InstalledExe) (not started: -NoLaunch)." -ForegroundColor Green
     } else {
       Write-Host ''
-      Write-Host '[hook] Starting Free Nitro Emoji Hook...' -ForegroundColor Cyan
-      Write-Host '       Discord will restart so the hook can attach.' -ForegroundColor Yellow
-      Write-Host '       Send any unsent Discord draft first next time.'
-      Write-Host '       Keep the hook window open. Press Ctrl+C in it when you are done to restore Discord and close the debug port.'
+      Write-Host '[dfn] Starting DFN...' -ForegroundColor Cyan
+      Write-Host '      Discord will restart so DFN can attach.' -ForegroundColor Yellow
+      Write-Host '      Send any unsent Discord draft first next time.'
+      Write-Host '      Keep the DFN window open (minimise it). Press Ctrl+C when done to restore Discord and close the debug port.'
       Start-Process -FilePath $script:InstalledExe -WorkingDirectory $script:InstallRoot | Out-Null
       Write-Host ''
       Write-Host "[ok] Installed and launched $label." -ForegroundColor Green
@@ -283,12 +318,12 @@ function Install-Hook {
 
 try {
   if ($Uninstall) {
-    Uninstall-Hook
+    Uninstall-Dfn
   } else {
-    Install-Hook
+    Install-Dfn
   }
 } catch {
   Write-Host ''
   Write-Host "[x] $($_.Exception.Message)" -ForegroundColor Red
-  Write-Host '    Nothing else was changed. If a hook window was running, close it or run install.ps1 again.'
+  Write-Host '    Nothing else was changed. If a DFN window was running, close it or run install.ps1 again.'
 }

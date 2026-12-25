@@ -1,43 +1,42 @@
 # Accessibility
 
-This document describes the accessibility status of the **Free Nitro Emoji hook and picker**, what is implemented today, and where the gaps are. It is a self-assessment based on reading the source and exercising the picker with keyboard and mouse in Discord; **it is not a formal WCAG audit, and no assistive-technology (screen reader) test pass has been completed yet.** Nothing here should be read as a claim of conformance with WCAG 2.1 or 2.2.
+This document describes the accessibility status of the **DFN — Discord Animated Emoji (Free) app and picker**, what is implemented today, and where the gaps are. It is a self-assessment based on reading the source and exercising the picker with keyboard and mouse in Discord; **it is not a formal WCAG audit, and no assistive-technology (screen reader) test pass has been completed yet.** Nothing here should be read as a claim of conformance with WCAG 2.1 or 2.2.
 
-The hook is a desktop overlay inside Discord's Electron/Chromium window (Windows). It inherits Discord's zoom and system colour behaviour where possible, but its picker lives in its own shadow root with its own styles.
+DFN is a desktop overlay inside Discord's Electron/Chromium window (Windows). It inherits Discord's zoom and system colour behaviour where possible, but its picker lives in its own shadow root with its own styles.
 
 ## Summary
 
 | Area | Status |
 | --- | --- |
-| Keyboard reachability of the picker and its main actions | Partial — button, open/close, search, filters, pack select, tile insert, Auto-send switch work from the keyboard. Focus is not trapped in the dialog, and favourite/copy actions have no keyboard path. |
-| Semantics and names | Partial — roles and labels exist for the trigger, dialog, search, tabs, listbox, switch, and live toasts, but several ARIA patterns are incomplete and emoji options have weak accessible names. |
+| Keyboard reachability of the picker and its main actions | Partial — button, open/close, search, filters, pack select, and tile insert work from the keyboard. Focus is not trapped in the dialog, and favourite/copy actions have no keyboard path. |
+| Semantics and names | Partial — roles and labels exist for the trigger, dialog, search, tabs, listbox, and live toasts, but several ARIA patterns are incomplete and emoji options have weak accessible names. |
 | Visual focus, colour, motion | Partial — visible `:focus-visible` styles exist; motion and forced-colour preferences are not yet handled; contrast has not been measured formally. |
 | Screen reader behaviour | Untested — live regions and shadow-DOM content are present but have not been verified with NVDA, JAWS, or Narrator. |
-| Web vault (`web/`) | Basic semantics present; not audited. Separate from the hook picker. |
+| Web vault (`web/`) | Basic semantics present; not audited. Separate from the DFN picker. |
 
 ## What is implemented
 
 ### Trigger button (injected into Discord's toolbar)
 
 - Native `<button type="button">` appended as a sibling of Discord's own toolbar buttons; keyboard activation with **Enter** or **Space** works.
-- `aria-label="Free Nitro Emoji — open emoji picker"`, `aria-haspopup="dialog"`, and `aria-expanded` updated when the panel opens and closes.
+- `aria-label="DFN — Discord Animated Emoji (Free): open emoji picker"`, `aria-haspopup="dialog"`, and `aria-expanded` updated when the panel opens and closes.
 - `:focus-visible` outline (`2px solid #a78bfa`, offset `1px`) on the button.
 - The SVG is `aria-hidden="true"` so it does not add noise.
 
 ### Picker dialog
 
-- Panel has `role="dialog"` and `aria-label="Free Nitro Emoji picker"`.
+- Panel has `role="dialog"` and `aria-label="DFN emoji picker"`.
 - Opening the picker moves focus to the search field after 30 ms; closing with **Esc** or the close button returns focus to the trigger button. Clicking the backdrop closes the panel (focus is not returned; see gaps).
 - **Esc** is captured at the document level while the panel is open, so it closes the picker even when focus is inside the shadow root.
 - Close and Vault controls are real buttons/links with accessible names (`aria-label="Close picker"`, visible text “Vault ↗”).
 - Search is a native text `<input>` with `aria-label="Search emojis"`; the magnifier icon is `aria-hidden`.
 - Filter chips are `<button role="tab">` inside `role="tablist" aria-label="Filter emojis"` with `aria-selected` kept in sync.
 - Pack chooser is a native `<select>` with `aria-label="Choose a pack"`; native keyboard behaviour and disabled state are preserved.
-- Emoji tiles are native `<button type="button" role="option">` inside `role="listbox" aria-label="Emojis"`, with `title` naming the pack and whether the emoji is animated. Enter/Space on a tile triggers the normal click action (insert, or auto-send).
+- Emoji tiles are native `<button type="button" role="option">` inside `role="listbox" aria-label="Emojis"`, with `title` naming the pack and whether the emoji is animated. Enter/Space on a tile triggers the normal click action (insert the masked markdown link into the composer; the user presses Enter in Discord to send).
 - The decorative star, fallback icon, and emoji `<img>` (with `alt=""`) are hidden from assistive tech so the tile's title is the accessible name.
 - Empty state (no matches / no favourites / nothing recent) has `aria-live="polite"` and is re-inserted with a heading and explanation.
-- Footer toggle is a native button with `role="switch"`, `aria-checked` kept in sync, `aria-label="Auto-send emojis"`, and a dynamic `title` explaining on/off behaviour. It is operable with Space/Enter.
-- Feedback toasts use `role="status"` and `aria-live="polite"` inside the shadow root, so outcomes (“Sent to chat ✨”, “Link copied to clipboard”, “No chat box open …”) are exposed as live status text.
-- Visible `:focus-visible` styles (`2px solid #a78bfa`) are defined for chips, tiles, icon buttons, the Vault link, the pack select, the Auto-send switch, and the trigger button. The search field uses a `:focus-within` border and ring on its wrapper.
+- Feedback toasts use `role="status"` and `aria-live="polite"` inside the shadow root, so outcomes (“Inserted into your message — press Enter to send”, “Markdown link copied to clipboard”, “No chat box open — markdown link copied, paste it in the chat”) are exposed as live status text.
+- Visible `:focus-visible` styles (`2px solid #a78bfa`) are defined for chips, tiles, icon buttons, the Vault link, the pack select, and the trigger button. The search field uses a `:focus-within` border and ring on its wrapper.
 - `prefers-reduced-motion` is not overridden, so no additional motion is added beyond the panel's own animations (see gaps).
 
 ## Known gaps and issues
@@ -71,15 +70,15 @@ These are real limitations of the current build. Each has a priority suggestion 
 
 ### Visual accessibility
 
-- **P2 — Reduced motion not honoured.** `.panel.open` animates with `icpop`/`icfade` (~160 ms scale/fade/translate), tiles lift and scale on hover/active, and the switch knob slides. There is no `@media (prefers-reduced-motion: reduce)` block to disable or shorten these.
+- **P2 — Reduced motion not honoured.** `.panel.open` animates with `icpop`/`icfade` (~160 ms scale/fade/translate), and tiles lift and scale on hover/active. There is no `@media (prefers-reduced-motion: reduce)` block to disable or shorten these.
 - **P2 — Forced colours / High Contrast not handled.** Text colours, backgrounds, borders, and the gradient SVG icon are author-set with no `@media (forced-colors: active)` rules. In Windows High Contrast mode the panel may lose borders or icon visibility; focus rings may or may not be preserved depending on the browser. Not tested in High Contrast.
 - **P2 — Contrast not formally measured.** Primary text (`#eef0ff`) and muted text (`#b8bedc`, `#9aa1c4`, `#8b91b5`) sit on a dark gradient panel, and most look reasonably contrasted, but the panel background is a gradient and several colours are low-emphasis (search placeholder `#7c82a6`, disabled controls at 45% opacity, footer hint `#8b91b5` at 11 px). These have not been measured against WCAG 1.4.3 (4.5:1 normal text) yet, and 11 px text is small for low vision.
 - **P3 — Text scaling / text spacing.** Panel width (392 px), height (540 px), control heights, and `white-space: nowrap` on chips/hints/labels limit reflow. Zoom and increased text spacing (WCAG 1.4.4 / 1.4.12) have not been tested; narrow mode triggers on viewport size, not text size.
-- **P3 — Touch target sizes.** Most clickable controls are 24–40 px (trigger 32 px, close 28 px, tiles 40 px, chips ~29 px high, pack select 30 px, Auto-send ~24 px high). WCAG 2.2 AA minimum 24×24 is mostly met, but these are smaller than the 44×44 touch guideline. The picker is primarily a desktop mouse/keyboard surface.
+- **P3 — Touch target sizes.** Most clickable controls are 24–40 px (trigger 32 px, close 28 px, tiles 40 px, chips ~29 px high, pack select 30 px). WCAG 2.2 AA minimum 24×24 is mostly met, but these are smaller than the 44×44 touch guideline. The picker is primarily a desktop mouse/keyboard surface.
 
 ### Screen reader and platform
 
-- **P1 — No assistive-technology test pass has been run.** The semantics above are from code review; real behaviour with NVDA, JAWS, Narrator, and VoiceOver is unknown. In particular, live regions and focus changes inside `#ic-free-nitro-root`'s shadow root depend on the screen reader's shadow-DOM support.
+- **P1 — No assistive-technology test pass has been run.** The semantics above are from code review; real behaviour with NVDA, JAWS, Narrator, and VoiceOver is unknown. In particular, live regions and focus changes inside `#dfn-root`'s shadow root depend on the screen reader's shadow-DOM support.
 - **P2 — Toast announcements are not verified.** Toasts are set visible for ~1.9 s and replaced by newer toasts; rapid actions may coalesce or not be announced. The same string repeated may not re-announce in some screen readers.
 - **P2 — English only.** All labels and messages are in English; there is no localization and no `lang` attribute management inside the shadow root (it inherits from the Discord document).
 - **P2 — Discord's own accessibility settings (e.g. reduced motion, saturation, zoom) are not explicitly integrated**, though standard CSS media queries would pick up OS/browser preferences if added.
@@ -92,7 +91,7 @@ Ordered by user impact. Items marked ✓ are done; the rest are open for contrib
 2. **Give the emoji grid one stop and arrow-key navigation.** Use roving `tabindex` (or `aria-activedescendant` on a focusable listbox) so Up/Down/Left/Right/Home/End/PageUp/PageDown move between options, Enter/Space inserts, and screen readers announce the focused option. Expose selected/favourite state.
 3. **Make favourite and copy keyboard-accessible.** Turn the star into a real focusable button with `aria-label="Add to favourites"` / `"Remove from favourites"` and `aria-pressed`, or add keyboard shortcuts on the focused tile (e.g. `F` to favourite, `C` to copy) and document them in the footer/title.
 4. **Repair the filter/search semantics.** Either complete the tabs pattern (`aria-controls`, arrow-key roving, tabpanel) or switch chips to `aria-pressed` toggle buttons. Wire the `/` shortcut or remove the `<kbd>` hint. Announce the result count (e.g. a visually hidden `aria-live="polite"` span).
-5. **Motion and high-contrast support.** Add `@media (prefers-reduced-motion: reduce)` to disable `icpop`/`icfade`, hover transforms, and knob transitions. Add `@media (forced-colors: active)` rules (e.g. `ButtonText`, `CanvasText`, `Highlight`) and test in Windows High Contrast themes.
+5. **Motion and high-contrast support.** Add `@media (prefers-reduced-motion: reduce)` to disable `icpop`/`icfade` and hover transforms. Add `@media (forced-colors: active)` rules (e.g. `ButtonText`, `CanvasText`, `Highlight`) and test in Windows High Contrast themes.
 6. **Contrast and type pass.** Measure all text/background pairs against 4.5:1 (3:1 for large text and UI components); raise small muted text sizes/contrast; verify focus indicator contrast (3:1 against adjacent colours).
 7. **Screen-reader test matrix.** Test with NVDA (Chrome/Electron), Narrator, and JAWS on Windows; record findings here and fix shadow-DOM/live-region issues. Test at 200% zoom and with increased letter/word/line spacing.
 8. **Optional: persistent, labelled emoji metadata.** If per-emoji names/shortcodes are added to the data index, use them in each option's accessible name (e.g. “Cat, animated, Animal Crossing pack”).
@@ -108,17 +107,16 @@ Use a test DM or a channel you control; do not spam.
 - [ ] Press Esc: picker closes and focus returns to the happy-face button.
 - [ ] Search for a pack name or emoji ID; confirm the empty state appears when nothing matches.
 - [ ] Switch chips and pack with the keyboard; Space/Enter selects.
-- [ ] Reach a tile with Tab; Enter/Space inserts the link (with Auto-send on/off and with a draft).
-- [ ] Toggle Auto-send with Space/Enter; verify the footer hint and switch state change.
+- [ ] Reach a tile with Tab; Enter/Space inserts the masked link into the composer (with an empty box and with draft text). Nothing should be sent until you press Enter in Discord yourself.
 - [ ] Toggle a favourite and copy a link using the keyboard (currently expected to fail — track progress).
 - [ ] Open a link (“Vault ↗”) with Enter; Shift+Tab back to close.
 
 **Screen reader (NVDA / Narrator / JAWS)**
 
-- [ ] Picker opening is announced as a dialog named “Free Nitro Emoji picker”.
-- [ ] Search field, chips, pack select, switch, and close button announce their names/roles/states.
+- [ ] Picker opening is announced as a dialog named “DFN emoji picker”.
+- [ ] Search field, chips, pack select, and close button announce their names/roles/states.
 - [ ] Result counts and empty states are announced when filtering/searching.
-- [ ] Toast messages are announced for insert/send/copy/errors.
+- [ ] Toast messages are announced for insert/copy/errors.
 - [ ] Emoji options announce meaningful names and favourite state.
 - [ ] Closing returns focus to the trigger and announces the collapsed state.
 
@@ -129,7 +127,7 @@ Use a test DM or a channel you control; do not spam.
 - [ ] 200% zoom and increased text spacing: no content clipped or overlapping; picker switches to centered mode when the viewport is narrow.
 - [ ] Measure text and focus-ring contrast with a contrast analyser.
 
-## Web vault (`web/`) — out of scope for the hook, basic notes
+## Web vault (`web/`) — out of scope for DFN, basic notes
 
 The ImageClipboard Vault page is a separate web app and has not been audited either. It already includes `aria-hidden` on decorative icons/background orbs, labelled nav/inputs/search, `role="tablist"` with `aria-selected` on view tabs, `aria-pressed` on mode buttons, dialog roles with `aria-labelledby`/`aria-modal`, and an `aria-live="polite"` toast stack. Likely gaps to check: modal focus trapping/restore, tab keyboard navigation, contrast of muted text, and keyboard access to tile actions. Treat it as a future audit item.
 

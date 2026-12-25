@@ -7,16 +7,16 @@ By contributing you agree that your work is dual-licensed under the project's [M
 ## Ground rules (read first)
 
 - **Use only accounts and machines you own.** Never test against other people's accounts or send test messages to busy channels. Use a private DM or a channel you control.
-- **No spam.** Auto-send is for normal, occasional use. Do not add features that mass-send, loop, scrape members, or automate unsolicited messages.
-- **No token handling, no self-bots, no credential collection.** Do not add code that reads Discord tokens, passwords, cookies, or message history, or that exfiltrates anything. The only network traffic the hook may generate is talking to Discord's loopback DevTools endpoint. Keep it that way.
-- **Keep the debug endpoint loopback-only.** Do not reintroduce `--remote-allow-origins=*`, a fixed public port, or any binding other than `127.0.0.1`. The hook must keep trying to restore Discord (and close the port) when stopped.
-- **Do not patch Discord's installation files.** The hook works at runtime through the official Chromium remote-debugging protocol only.
-- **Be honest in docs.** Do not claim WCAG conformance, "undetectable", or "ban-proof". See [ACCESSIBILITY](ACCESSIBILITY.md) and the risk notes in [README](README.md).
+- **No automation of sending.** DFN only inserts a masked markdown link into the composer; the user always presses Enter themselves. Do not add auto-send, synthetic Enter/keyboard submission, mass-send, loops, scraping, or unsolicited messages.
+- **No token handling, no self-bots, no credential collection.** Do not add code that reads Discord tokens, passwords, cookies, or message history, or that exfiltrates anything. The only network traffic DFN may generate is talking to Discord's loopback DevTools endpoint. Keep it that way.
+- **Keep the debug endpoint loopback-only.** Do not reintroduce `--remote-allow-origins=*`, a fixed public port, or any binding other than `127.0.0.1`. DFN must keep trying to restore Discord (and close the port) when stopped.
+- **Do not patch Discord's installation files.** DFN works at runtime through the Chromium remote-debugging protocol only.
+- **Be honest in docs.** Do not claim WCAG conformance, "undetectable", "ban-proof", or that Nitro is unlocked. See [ACCESSIBILITY](ACCESSIBILITY.md) and the risk notes in [README](README.md).
 - **Respect the Code of Conduct below.**
 
 ## Ways to contribute
 
-1. **Bug reports** — include the hook version (`free-nitro-hook --version`), picker version (`window.__freeNitroEmojiHook.version`), Discord version/channel (stable/PTB/Canary), Windows version, and exact steps. Screenshots help; obscure unrelated chats. Never include tokens, email addresses, or full profile data.
+1. **Bug reports** — include the DFN version (`dfn --version`), picker version (`window.__dfn.version`), Discord version/channel (stable/PTB/Canary), Windows version, and exact steps. Screenshots help; obscure unrelated chats. Never include tokens, email addresses, or full profile data.
 2. **Discord DOM updates** — when Discord changes a label or layout, the fix is usually in `findToolbar()`, `findEditor()`, or the CSS/markup constants at the top of `hook/src/inject.js`.
 3. **Accessibility** — work through items in the [ACCESSIBILITY roadmap](ACCESSIBILITY.md), or add tests/notes from your screen reader and zoom setup.
 4. **Documentation** — clarify [ARCHITECTURE](ARCH.md), [BUG-FIX](BUG-FIX.md), the web vault docs, or translations of docs.
@@ -26,7 +26,7 @@ By contributing you agree that your work is dual-licensed under the project's [M
 
 **Requirements**
 
-- Windows 10/11 x64 for the full hook workflow (Discord desktop and automatic relaunch/restore are Windows-specific; the Rust crate builds on other platforms for `--no-relaunch` use).
+- Windows 10/11 x64 for the full DFN workflow (Discord desktop and automatic relaunch/restore are Windows-specific; the Rust crate builds on other platforms for `--no-relaunch` use).
 - [Rust](https://rustup.rs/) stable. MSVC toolchain works if Visual Studio Build Tools are installed; without MSVC use GNU:
   ```powershell
   cd hook
@@ -40,13 +40,13 @@ By contributing you agree that your work is dual-licensed under the project's [M
 ```powershell
 cd hook
 cargo build --release
-.\target\release\free-nitro-hook.exe --version
-.\target\release\free-nitro-hook.exe --help
+.\target\release\dfn.exe --version
+.\target\release\dfn.exe --help
 # then double-click or run:
-.\target\release\free-nitro-hook.exe
+.\target\release\dfn.exe
 ```
 
-For a normal development run the hook will restart Discord on a random loopback debug port, inject the button, and restore Discord normally when you press Ctrl+C in its console. Unsent composer drafts may be lost when it restarts Discord, so send drafts first.
+For a normal development run DFN will restart Discord on a random loopback debug port, inject the button, and restore Discord normally when you press Ctrl+C in its console. Unsent composer drafts may be lost when it restarts Discord, so send drafts first.
 
 Useful flags while iterating:
 
@@ -55,12 +55,12 @@ Useful flags while iterating:
 | `--no-relaunch` | Only attach; you start Discord with debugging yourself. |
 | `--remove` | Remove the button/picker from the running Discord without stopping the dev loop. |
 | `--restore` | Close the debug port and restart Discord normally when you're done. |
-| `--no-restore` | Leave Discord running with debugging when the hook exits (remember to `--restore` afterwards). |
+| `--no-restore` | Leave Discord running with debugging when DFN exits (remember to `--restore` afterwards). |
 | `--port <PORT>` | Pin a port for manual DevTools testing. Avoid `9222` unless you started Discord yourself. |
 
 **Validate the injector syntax before injecting**
 
-`inject.js` is not a standalone Node module because of the `__IC_EMOJI_DATA__` and `__freeNitroHookDisabled` globals. To syntax-check it:
+`inject.js` is not a standalone Node module because of the `__IC_EMOJI_DATA__` token. To syntax-check it:
 
 ```powershell
 cd hook
@@ -76,7 +76,7 @@ For live checks, connect a local Puppeteer/Playwright script to the loopback deb
 node hook/scripts/build-data.js
 ```
 
-Then rebuild the hook (the data is embedded at compile time). Commit the regenerated `hook/assets/emoji-data.json` and the updated exe if you are preparing a release.
+Then rebuild DFN (the data is embedded at compile time). Commit the regenerated `hook/assets/emoji-data.json` and the updated exe if you are preparing a release.
 
 ## Coding guidelines
 
@@ -91,13 +91,14 @@ Then rebuild the hook (the data is embedded at compile time). Commit the regener
 ### Injected JavaScript (`hook/src/inject.js`)
 
 - The file is an ES5-style IIFE (uses `var` and `function`) injected as a single string; no imports, no build step, no external network requests. Keep it self-contained and compatible with Discord's renderer (which has no `localStorage`).
-- Everything user-facing lives in a shadow root; never style Discord's own elements beyond the small light-DOM block for the toolbar slot.
+- Everything user-facing lives in a shadow root (`#dfn-root`); never style Discord's own elements beyond the small light-DOM block for the toolbar slot.
+- **Never dispatch keyboard events or submit the composer.** Picking an emoji only inserts the masked markdown link; the user always presses Enter themselves. Do not reintroduce auto-send, synthetic Enter, or any send/submit function.
 - Keep `VERSION` in `inject.js` in sync with behaviour changes: when a new version is injected into a page that already has an older instance, the old instance is torn down and replaced. Update it whenever you change the injector's behaviour, not just for releases.
 - **Composer interactions are timing- and state-sensitive.** Read the comments around `findEditor()`, `insertIntoComposer()`, and `pick()`, and test all of these in a live client:
-  - empty composer + Auto-send on → message is sent, composer clears;
-  - empty composer + Auto-send off → link is inserted only;
-  - draft present + Auto-send on → link is appended, nothing sent;
-  - Shift-click / right-click → clipboard copy, no message change;
+  - empty composer → masked markdown link is inserted at the end; **nothing is sent**;
+  - draft present → masked markdown link is appended after the draft; **nothing is sent**;
+  - user presses Enter in Discord → the message sends normally;
+  - Shift-click / right-click → masked markdown link copied to clipboard, no message change;
   - no chat box open → clipboard fallback with toast;
   - the channel search box (header) never receives the link.
 - Use the existing `esc()` helper for any data interpolated into `innerHTML`; prefer `textContent`/DOM APIs for dynamic strings. Never inject unsanitized data.
@@ -113,40 +114,40 @@ Then rebuild the hook (the data is embedded at compile time). Commit the regener
 
 ### Commits and pull requests
 
-- Small, focused commits/PRs with a clear subject. Example history style: `hook: paste link into chat composer, auto-send on empty box, fix picker filter layout`.
-- Describe **what changed and how you tested it**. Include the flows you exercised and the Discord/hook versions.
+- Small, focused commits/PRs with a clear subject. Example history style: `hook: insert masked markdown link into composer, fix picker filter layout`.
+- Describe **what changed and how you tested it**. Include the flows you exercised and the Discord/DFN versions.
 - Do not commit: `hook/target/`, local test scripts, screenshots with private chat content, credentials, or anything under `ui-test/`.
-- If your change affects the binary, commit the rebuilt `hook/dist/free-nitro-hook.exe` (CI builds its own artifact too, but releases and direct downloads use `dist/`).
+- If your change affects the binary, commit the rebuilt `hook/dist/dfn.exe` (CI builds its own artifact too, but releases and direct downloads use the built exe).
 - Keep README and the other docs consistent with behaviour.
 
 ## Versioning and releases
 
-The hook uses `0.y.z` versions while pre-1.0, with a separate picker version in `inject.js`.
+DFN uses `0.y.z` versions while pre-1.0, with a separate picker version in `inject.js`.
 
 To cut a release (maintainers):
 
 1. Bump `version` in `hook/Cargo.toml` (and `Cargo.lock` updates on the next build) and `VERSION` in `hook/src/inject.js` if the injector changed.
 2. Update [BUG-FIX](BUG-FIX.md) and, if relevant, [ARCHITECTURE](ARCH.md), [ACCESSIBILITY](ACCESSIBILITY.md), README, and `.github/release-notes.md`.
-3. Build release, smoke test, and copy the binary to `hook/dist/free-nitro-hook.exe`:
+3. Build release, smoke test, and copy the binary to `hook/dist/dfn.exe`:
    ```powershell
    cd hook
    cargo build --release --locked
-   .\target\release\free-nitro-hook.exe --version
-   .\target\release\free-nitro-hook.exe --help | Select-Object -First 6
-   Copy-Item target\release\free-nitro-hook.exe dist\free-nitro-hook.exe -Force
+   .\target\release\dfn.exe --version
+   .\target\release\dfn.exe --help | Select-Object -First 6
+   Copy-Item target\release\dfn.exe dist\dfn.exe -Force
    ```
 4. Commit everything and push `main`. Wait for the **build** workflow to pass.
-5. Tag and push a tag that matches the Cargo version, e.g. `v0.1.3`:
+5. Tag and push a tag that matches the Cargo version, e.g. `v0.2.0`:
    ```powershell
-   git tag -a v0.1.3 -m "Free Nitro Emoji hook 0.1.3"
-   git push origin v0.1.3
+   git tag -a v0.2.0 -m "DFN 0.2.0 — Discord Animated Emoji (Free)"
+   git push origin v0.2.0
    ```
 6. The **release** workflow (`.github/workflows/release.yml`) checks that the tag matches `Cargo.toml`, builds on `windows-latest`, smoke-tests the exe, and publishes a GitHub Release with:
-   - `free-nitro-hook-windows-x64.exe` — portable, single-file exe (no installer),
+   - `dfn-windows-x64.exe` — portable, single-file exe (no installer),
    - `SHA256SUMS.txt` — checksum.
 7. Verify the release page, download the asset, check the SHA-256, and run `--version` on a clean machine if possible.
 
-Do not reuse a tag: bump the version and create a new tag instead. Release workflow reruns for an existing tag upload assets with `--clobber` only if the release already exists.
+Do not reuse a tag: bump the version and create a new tag instead. The release workflow reruns for an existing tag upload assets with `--clobber` if the release already exists.
 
 ## Site and installer deployment
 
@@ -160,11 +161,11 @@ Do not reuse a tag: bump the version and create a new tag instead. Release workf
 ## Testing checklist for pull requests
 
 - [ ] `cargo build --release --locked` succeeds (and `cargo check` on a non-Windows target if you touched `#[cfg]` code).
-- [ ] `free-nitro-hook --version` and `--help` print sensibly.
+- [ ] `dfn --version` and `--help` print sensibly.
 - [ ] Injector syntax check passes (`node --check` after substituting the data token).
-- [ ] Hook installs the button, picker opens, and **all composer flows** listed above pass in a live Discord client.
+- [ ] DFN installs the button, picker opens, and **all composer flows** listed above pass in a live Discord client.
 - [ ] `Escape`, outside click, close button, and toolbar toggle behave; reload still re-adds the button.
-- [ ] `--remove` removes the button even while another hook loop is running; `--restore` closes the debug port.
+- [ ] `--remove` removes the button even while another DFN loop is running; `--restore` closes the debug port.
 - [ ] Only `127.0.0.1` is listening for debugging; no `--remote-allow-origins=*` anywhere.
 - [ ] Keyboard pass: Tab order, Enter/Space activation, visible focus ring, no overlap at 392 px and centered narrow mode.
 - [ ] Docs updated if behaviour, flags, security, or accessibility changed.
