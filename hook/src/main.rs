@@ -609,7 +609,6 @@ mod win {
             fn GetConsoleMode(handle: Handle, mode: *mut u32) -> i32;
             fn SetConsoleMode(handle: Handle, mode: u32) -> i32;
             fn GetConsoleWindow() -> Handle;
-            fn ShowWindow(hwnd: Handle, cmd: i32) -> i32;
             fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
             fn SetLastError(code: u32);
             fn GetLastError() -> u32;
@@ -621,6 +620,13 @@ mod win {
             fn WaitForSingleObject(handle: Handle, ms: u32) -> u32;
             fn GetCurrentProcess() -> Handle;
             fn SetProcessWorkingSetSize(handle: Handle, min: usize, max: usize) -> i32;
+        }
+
+        // ShowWindow lives in user32.dll, not kernel32.dll. MSVC links each
+        // `#[link]` library by name, so this must be its own block.
+        #[link(name = "user32")]
+        extern "system" {
+            fn ShowWindow(hwnd: Handle, cmd: i32) -> i32;
         }
 
         fn wide(s: &str) -> Vec<u16> {
