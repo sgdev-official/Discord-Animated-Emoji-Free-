@@ -30,11 +30,20 @@ jobs:
         working-directory: hook
         run: cargo build --release --locked
 
-      - name: Smoke test (version + help)
+      - name: Embed DFN icon
         working-directory: hook
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./tools/embed-icon.ps1 -Exe target/release/dfn.exe -Ico assets/dfn.ico
+
+      - name: Smoke test (version + help + icon)
+        working-directory: hook
+        shell: pwsh
         run: |
           .\target\release\dfn.exe --version
           .\target\release\dfn.exe --help | Select-Object -First 6
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path '.\target\release\dfn.exe'))
+          if (-not $icon) { throw 'DFN icon resource is missing' }
+          Write-Host 'icon resource present'
 
       - name: Stage portable exe + SHA-256 checksum
         working-directory: hook

@@ -67,7 +67,7 @@
   <main id="main">
     <section class="hero wrap" id="top">
       <div class="hero-copy">
-        <p class="eyebrow"><span class="pulse" aria-hidden="true"></span> Windows 10/11 · PowerShell installer · v0.2.0</p>
+        <p class="eyebrow"><span class="pulse" aria-hidden="true"></span> Windows 10/11 · PowerShell installer · v0.3.0</p>
         <h1>Send animated emojis.<br><span class="grad">One click, one Enter.</span></h1>
         <p class="lede">A happy-face button for the Discord desktop composer. Pick from <strong>8,241 emojis</strong> in 33 packs — DFN inserts a masked markdown link into your message, and you press Enter when you're ready.</p>
         <div class="cta-row">
@@ -205,6 +205,8 @@
           <ul class="checklist">
             <li>Installs to <code>%LOCALAPPDATA%\Programs\DFN</code></li>
             <li>Verifies the exe's SHA-256 checksum from GitHub Releases</li>
+            <li>Adds the <code>dfn</code> command to your terminal</li>
+            <li>Starts hidden in the background when you sign in — one DFN process only</li>
             <li>Adds Start Menu &amp; Desktop shortcuts (optional)</li>
           </ul>
         </div>
@@ -226,14 +228,15 @@
             <ul>
               <li><a href="https://github.com/sgdev-official/discord-free-nitro-animated-emoji/releases/latest" rel="noopener">Download the portable <code>.exe</code> from Releases <span aria-hidden="true">↗</span></a> and double-click it.</li>
               <li><a href="https://dfn.sgdev.is-a.bot/install.ps1" rel="noopener">View install.ps1</a> — read the script before running it.</li>
-              <li>After installing, launch <strong>DFN</strong> from the Start Menu or Desktop — or run <code>dfn.exe</code> directly.</li>
+              <li>After installing, open a new terminal and type <code>dfn</code> — it prints the coloured DFN logo and first-run warning, then attaches to Discord. You can also launch <strong>DFN</strong> from the Start Menu or Desktop.</li>
+              <li>Commands: <code>dfn stop</code> (stop DFN and restore Discord), <code>dfn developer mode</code> (warned diagnostics-only mode), <code>dfn help</code>.</li>
             </ul>
           </div>
           <div class="manual-checksum">
             <p>Verify a manual download in PowerShell:</p>
             <pre><code>Get-FileHash .\dfn-windows-x64.exe -Algorithm SHA256</code></pre>
           </div>
-          <p class="panel-foot">Uninstall: use the <strong>Uninstall DFN</strong> shortcut in the Start Menu, or run <code>install.ps1 -Uninstall</code>, or just remove the app folder. Stop DFN with <strong>Ctrl+C</strong> in its window first to close the debug port and restore Discord.</p>
+          <p class="panel-foot">Uninstall: use the <strong>Uninstall DFN</strong> shortcut in the Start Menu, or run <code>install.ps1 -Uninstall</code>, or just remove the app folder. Stop DFN with <code>dfn stop</code> (or <strong>Ctrl+C</strong> in its window) to close the debug port and restore Discord. Uninstall also removes the sign-in background entry and the <code>dfn</code> PATH entry.</p>
         </div>
       </div>
     </section>
@@ -259,7 +262,8 @@
             <li>Never reads your Discord token, password, cookies or message history.</li>
             <li>Never patches Discord's installed files or downloads anything at runtime.</li>
             <li>Never sends your data to a third-party server. The emoji index is baked into the exe.</li>
-            <li>Never sends messages automatically or presses Enter for you.</li>
+            <li>Never sends messages automatically or presses Enter for you — even with developer mode on.</li>
+            <li>Developer mode only adds verbose diagnostic logs after a red warning; it does not unlock auto-send.</li>
           </ul>
         </article>
         <article class="card safe-card warn-card">

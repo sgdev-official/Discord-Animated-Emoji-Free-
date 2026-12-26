@@ -4,6 +4,30 @@ A running record of notable bugs and security fixes: symptoms, root cause, chang
 
 ## Fixed
 
+### 9. Background copy never trimmed its working set while waiting, and `dfn stop` lagged
+
+| | |
+| --- | --- |
+| **Affected** | DFN 0.2.0 |
+| **Fixed in** | DFN 0.3.0 |
+| **Symptoms** | A hidden background instance waiting for Discord kept ~4.8 MB working set; `dfn stop` could take up to the 1.5 s sleep before exiting. |
+| **Root cause** | `SetProcessWorkingSetSize(-1, -1)` was only called after a successful injection, and `sleep_interruptible` checked only the Ctrl+C flag, not the named stop event. |
+| **Fix** | Background mode now trims its working set after every loop iteration, and the interruptible sleep checks `win::stop_requested()` every 100 ms. |
+| **Verification** | Hidden `--background --no-relaunch --port 1 --no-restore` instances measured **0.23–0.49 MB working set and 1.06–1.10 MB private commit** after trim; `dfn stop` ended each well within 1.2 s. |
+| **Regression guard** | Treat the 0.50–1.50 MB target as a private-commit budget for the idle hidden watcher; attached sessions carrying the ~300 KB picker payload will use more while injecting. Never claim a hard working-set cap while attached. |
+
+### 8. Two DFN copies, no `dfn` terminal command, no background start, plain console, missing exe icon
+
+| | |
+| --- | --- |
+| **Affected** | DFN 0.1.x–0.2.0 (and legacy hook before) |
+| **Fixed in** | DFN 0.3.0 |
+| **Symptoms** | Launching DFN while another copy ran could produce two console windows and duplicate hooks; typing `dfn` in a terminal only worked if the folder was already on PATH; nothing started with Windows/Discord; the console had no DFN branding; the portable exe had no custom icon in Task Manager. |
+| **Root cause** | No process-wide mutex, no PATH/Startup registration in the installer, a plain text banner, and no icon resource in the build. The MSVC release workflow had `rc.exe` but the local GNU toolchain did not, so a build-time `.rc` step would break local releases. |
+| **Fix** | Added the `Local\DFN_SingleInstance_v1` mutex; `--background` hidden watcher plus Startup-folder shortcut (`--background --no-color`, minimized) installed by `install.ps1`; user PATH entry with `REG_EXPAND_SZ` preservation and `WM_SETTINGCHANGE`; `dfn stop` via `Local\DFN_Stop_v1`; ANSI truecolour DFN logo, first-run warning gate, `dfn developer mode` warning (diagnostics only, auto-send stays absent); `tools/make-icon.mjs` + `tools/embed-icon.ps1` to generate and embed `assets/dfn.ico` using Win32 resource APIs, so no `rc.exe`/`windres` is needed. Uninstall removes shortcuts, autostart and the PATH entry. |
+| **Verification** | Second launch printed “DFN is already running (one process only)” and exited; `ExtractAssociatedIcon` returned the DFN 32×32 mark from the embedded `.rsrc`; foreground `developer mode` printed logo + red warning and toggled the marker; `install.ps1` parser check; live installer smoke test after release; CI icon smoke test. |
+| **Regression guard** | Keep exactly one process: any new long-running mode must pass through the mutex. Never hide a console shared with the user's shell (`GetConsoleProcessList == 1` only). Developer mode must never add auto-send or synthetic Enter. Keep icon embedding in both CI workflows after every build. |
+
 ### 7. Auto-send could send messages without the user, and old “Free Nitro” naming
 
 | | |

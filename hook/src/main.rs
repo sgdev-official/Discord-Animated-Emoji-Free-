@@ -10,8 +10,9 @@
 //! anything on its own: it attaches to the running client through a
 //! loopback-only DevTools port and the picker only fills the composer.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, IsTerminal, Read, Write};
 use std::net::TcpStream;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -23,28 +24,311 @@ use tungstenite::{connect, Message, WebSocket};
 const INJECT_JS: &str = include_str!("inject.js");
 const EMOJI_DATA: &str = include_str!("../assets/emoji-data.json");
 const DEFAULT_PORT: u16 = 9222;
-const VAULT_URL: &str = "https://imageclipboard-vault.surge.sh";
 
 /// When DFN is stopped (Ctrl+C / closing its window), restart Discord
 /// normally so the debugging port doesn't stay open. `--no-restore` turns
 /// this off.
 static RESTORE_ON_EXIT: AtomicBool = AtomicBool::new(true);
+static DEV_MODE: AtomicBool = AtomicBool::new(false);
 
 type Ws = WebSocket<MaybeTlsStream<TcpStream>>;
 
+// ---------------------------------------------------------------------------
+// Terminal theme, config markers and first-run gate
+// ---------------------------------------------------------------------------
+
+fn config_dir() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("DFN"))
+}
+
+fn marker_path(name: &str) -> Option<PathBuf> {
+    config_dir().map(|d| d.join(name))
+}
+
+fn first_run_done() -> bool {
+    marker_path("first-run.seen").map_or(false, |p| p.is_file())
+}
+
+fn mark_first_run_done() {
+    if let Some(p) = marker_path("first-run.seen") {
+        if let Some(parent) = p.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(p, "seen\n");
+    }
+}
+
+fn dev_mode_enabled() -> bool {
+    marker_path("developer-mode.on").map_or(false, |p| p.is_file())
+}
+
+fn set_dev_mode(on: bool) -> Result<(), String> {
+    let p = marker_path("developer-mode.on").ok_or("LOCALAPPDATA is not set")?;
+    if on {
+        if let Some(parent) = p.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("could not create config folder: {e}"))?;
+        }
+        std::fs::write(&p, "on\n").map_err(|e| format!("could not save developer mode: {e}"))
+    } else {
+        match std::fs::remove_file(&p) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("could not turn off developer mode: {e}")),
+        }
+    }
+}
+
+fn dev_log(msg: &str) {
+    if DEV_MODE.load(Ordering::Relaxed) {
+        println!("[dfn:dev] {msg}");
+    }
+}
+
+struct Style {
+    color: bool,
+}
+
+impl Style {
+    fn new(force_off: bool) -> Self {
+        let interactive = std::io::stdout().is_terminal();
+        let off = force_off || std::env::var_os("NO_COLOR").is_some() || !interactive;
+        let color = if off {
+            false
+        } else {
+            #[cfg(windows)]
+            {
+                win::enable_vt()
+            }
+            #[cfg(not(windows))]
+            {
+                true
+            }
+        };
+        Style { color }
+    }
+
+    fn paint(&self, rgb: (u8, u8, u8), text: &str) -> String {
+        if self.color {
+            format!("\x1b[38;2;{};{};{}m{}\x1b[0m", rgb.0, rgb.1, rgb.2, text)
+        } else {
+            text.to_string()
+        }
+    }
+
+    fn bold(&self, text: &str) -> String {
+        if self.color {
+            format!("\x1b[1m{text}\x1b[0m")
+        } else {
+            text.to_string()
+        }
+    }
+
+}
+
+const GOLD: (u8, u8, u8) = (251, 191, 36);
+const PINK: (u8, u8, u8) = (244, 114, 182);
+const VIOLET: (u8, u8, u8) = (129, 140, 248);
+const MUTED: (u8, u8, u8) = (154, 161, 196);
+const RED: (u8, u8, u8) = (248, 113, 113);
+const GREEN: (u8, u8, u8) = (74, 222, 128);
+
+const LOGO: [&str; 6] = [
+    "  ██████╗  ███████╗ ███╗   ██╗",
+    "  ██╔══██╗ ██╔════╝ ████╗  ██║",
+    "  ██║  ██║ █████╗   ██╔██╗ ██║",
+    "  ██║  ██║ ██╔══╝   ██║╚██╗██║",
+    "  ██████╔╝ ██║      ██║ ╚████║",
+    "  ╚═════╝  ╚═╝      ╚═╝  ╚═══╝",
+];
+
+fn print_logo(style: &Style) {
+    let colors = [GOLD, (250, 170, 90), PINK, (222, 130, 220), (166, 136, 250), VIOLET];
+    for (i, line) in LOGO.iter().enumerate() {
+        println!("{}", style.paint(colors[i], line));
+    }
+    println!(
+        "  {}",
+        style.paint(VIOLET, "Discord Animated Emoji (Free)")
+    );
+    println!(
+        "  {}",
+        style.paint(MUTED, &format!("v{}  ·  loopback only  ·  no auto-send", env!("CARGO_PKG_VERSION")))
+    );
+    println!();
+}
+
+fn print_banner(style: &Style) {
+    print_logo(style);
+}
+
+fn print_short_warning(style: &Style) {
+    println!(
+        "  {} {}",
+        style.paint(GOLD, "!"),
+        style.paint(
+            MUTED,
+            "Client modification may break Discord's ToS · DFN does not unlock Nitro · nothing is sent automatically."
+        )
+    );
+    println!();
+}
+
+fn print_first_run_warning(style: &Style) {
+    println!(
+        "  {}",
+        style.paint(RED, "┌──────────────────────────────────────────────────────────────┐")
+    );
+    println!(
+        "  {}  {}",
+        style.paint(RED, "│"),
+        style.bold(&style.paint(GOLD, "READ THIS BEFORE YOU START — DFN first-run warning      "))
+    );
+    println!(
+        "  {}",
+        style.paint(RED, "├──────────────────────────────────────────────────────────────┤")
+    );
+    let lines = [
+        ("•", "DFN adds a local picker to your own Discord desktop app."),
+        ("•", "It does NOT unlock Nitro and is not affiliated with Discord."),
+        ("•", "Client modification may violate Discord's Terms of Service."),
+        ("•", "Nothing is auto-sent: picking an emoji only inserts a link;"),
+        (" ", "you always press Enter yourself."),
+        ("•", "No token reading, no file patching, no server requests."),
+        ("•", "Debug port is 127.0.0.1-only and random, but other local"),
+        (" ", "programs on this PC can use it while DFN runs. Stop DFN"),
+        (" ", "when you're done (Ctrl+C / `dfn stop`)."),
+    ];
+    for (bullet, text) in lines {
+        println!(
+            "  {} {} {}",
+            style.paint(RED, "│"),
+            style.paint(GOLD, &format!("{bullet} ")),
+            format!("{text:<53}")
+        );
+    }
+    println!(
+        "  {}",
+        style.paint(RED, "└──────────────────────────────────────────────────────────────┘")
+    );
+    println!();
+    print!(
+        "  {}",
+        style.bold(&style.paint(GOLD, "Press Enter to acknowledge and continue (Ctrl+C to quit)… "))
+    );
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    let _ = std::io::stdin().lock().read_line(&mut line);
+    println!();
+    mark_first_run_done();
+}
+
+fn print_dev_mode_warning(style: &Style) {
+    println!(
+        "  {} {}",
+        style.paint(RED, "!"),
+        style.bold(&style.paint(GOLD, "DEVELOPER MODE ON — dangerous diagnostic features enabled"))
+    );
+    println!(
+        "    {}",
+        style.paint(MUTED, "Verbose diagnostic logs are on. Auto-send stays OFF and no synthetic key presses are ever sent.")
+    );
+    println!(
+        "    {}",
+        style.paint(MUTED, "Turn it off with: dfn developer-mode off")
+    );
+    println!();
+}
+
+fn resolve_port(explicit_port: Option<u16>) -> u16 {
+    match explicit_port {
+        Some(p) => p,
+        None => {
+            if port_open(DEFAULT_PORT) {
+                DEFAULT_PORT
+            } else {
+                discover_port().unwrap_or(DEFAULT_PORT)
+            }
+        }
+    }
+}
+
 fn main() {
+    let raw_args: Vec<String> = std::env::args().skip(1).collect();
+
+    // Subcommands never touch Discord and never take the daemon lock.
+    if let Some(first) = raw_args.first() {
+        let words = first == "developer" && raw_args.get(1).map(String::as_str) == Some("mode");
+        let short = matches!(first.as_str(), "developer-mode" | "dev-mode" | "devmode" | "dev");
+        if words || short {
+            let no_color = raw_args.iter().any(|a| a == "--no-color");
+            let style = Style::new(no_color);
+            print_logo(&style);
+            let start = if words { 2 } else { 1 };
+            let choice = raw_args.iter().skip(start).find(|a| !a.starts_with('-')).map(String::as_str);
+            let new_state = match choice {
+                Some("on") | Some("enable") => true,
+                Some("off") | Some("disable") => false,
+                Some(other) => {
+                    eprintln!("Unknown developer-mode option: {other}\nUsage: dfn developer-mode [on|off]");
+                    std::process::exit(2);
+                }
+                None => !dev_mode_enabled(),
+            };
+            match set_dev_mode(new_state) {
+                Ok(()) if new_state => {
+                    print_dev_mode_warning(&style);
+                    println!("  {} Developer mode saved: {}.", style.paint(GOLD, "*"), style.paint(RED, "ON"));
+                    println!("  {}", style.paint(MUTED, "Verbose diagnostics are on. Auto-send remains OFF."));
+                }
+                Ok(()) => {
+                    println!("  {} Developer mode is now {}. Standard safe mode restored.", style.paint(GOLD, "*"), style.paint(GREEN, "OFF"));
+                }
+                Err(e) => {
+                    eprintln!("[dfn] {e}");
+                    std::process::exit(1);
+                }
+            }
+            println!();
+            return;
+        }
+        if first == "stop" {
+            if win::request_stop() {
+                println!("[dfn] stop requested — DFN is shutting down and restoring Discord if needed.");
+            } else {
+                println!("[dfn] DFN is not running (no background or foreground instance found).");
+            }
+            return;
+        }
+        if first == "help" {
+            print_help();
+            return;
+        }
+        if first == "version" {
+            println!("dfn {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
+    }
+
+    let raw_args: Vec<String> = if matches!(raw_args.first().map(String::as_str), Some("start") | Some("run")) {
+        raw_args[1..].to_vec()
+    } else {
+        raw_args
+    };
+
     let mut explicit_port: Option<u16> = None;
     let mut relaunch = true;
     let mut remove = false;
     let mut restore = false;
     let mut restore_on_exit = true;
+    let mut background = false;
+    let mut no_color = false;
+    let mut assume_yes = false;
 
-    let args: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
+    while i < raw_args.len() {
+        match raw_args[i].as_str() {
             "--port" => {
-                let Some(p) = args.get(i + 1).and_then(|s| s.parse::<u16>().ok()) else {
+                let Some(p) = raw_args.get(i + 1).and_then(|s| s.parse::<u16>().ok()) else {
                     eprintln!("--port needs a number, e.g. --port 9222");
                     std::process::exit(2);
                 };
@@ -56,6 +340,9 @@ fn main() {
             "--remove" | "--uninstall" => remove = true,
             "--restore" => restore = true,
             "--no-restore" => restore_on_exit = false,
+            "--background" | "-b" => background = true,
+            "--no-color" => no_color = true,
+            "--yes" | "-y" => assume_yes = true,
             "--help" | "-h" => {
                 print_help();
                 return;
@@ -87,22 +374,26 @@ fn main() {
         }
     }
 
-    // Which port to talk to: an explicit --port wins. Otherwise use 9222 if
-    // something is already listening there (manual launch), else the private
-    // random port a previous relaunch left in Discord's DevToolsActivePort.
-    let mut port = match explicit_port {
-        Some(p) => p,
-        None => {
-            if port_open(DEFAULT_PORT) {
-                DEFAULT_PORT
-            } else {
-                discover_port().unwrap_or(DEFAULT_PORT)
-            }
-        }
-    };
+    let dev_on = dev_mode_enabled();
+    DEV_MODE.store(dev_on, Ordering::Relaxed);
+    let style = Style::new(no_color);
 
-    print_banner();
-    let source = make_source();
+    if background {
+        win::hide_own_console_if_alone();
+    } else {
+        print_banner(&style);
+        if dev_on {
+            print_dev_mode_warning(&style);
+        }
+        if !remove && !first_run_done() && std::io::stdin().is_terminal() && !assume_yes {
+            print_first_run_warning(&style);
+        } else {
+            print_short_warning(&style);
+        }
+    }
+
+    let mut port = resolve_port(explicit_port);
+    dev_log(&format!("debug port resolved to 127.0.0.1:{port}"));
 
     if remove {
         match connect_discord(port) {
@@ -124,6 +415,24 @@ fn main() {
         }
     }
 
+    let _instance = match win::acquire_single_instance() {
+        Ok(Some(guard)) => guard,
+        Ok(None) => {
+            if !background {
+                println!("[dfn] DFN is already running (one process only).");
+                println!("[dfn] Use `dfn stop` to stop it, or click the happy-face button in Discord.");
+            }
+            return;
+        }
+        Err(e) => {
+            if !background {
+                eprintln!("[dfn] could not start the single-instance guard: {e}");
+            }
+            return;
+        }
+    };
+    let _stop = win::StopEvent::create();
+
     RESTORE_ON_EXIT.store(restore_on_exit, Ordering::SeqCst);
     let running = Arc::new(AtomicBool::new(true));
     install_ctrl_handler();
@@ -131,52 +440,116 @@ fn main() {
     let mut last_relaunch: Option<Instant> = None;
     let mut last_note = String::new();
 
-    while running.load(Ordering::SeqCst) {
+    while running.load(Ordering::SeqCst) && !win::stop_requested() {
         match connect_discord(port) {
-            Ok(mut cdp) => match install(&mut cdp, &source) {
-                Ok(state) => {
-                    println!(
-                        "[dfn] ready ({state}) — DFN button injected (debug port: 127.0.0.1:{port}, loopback only)."
-                    );
-                    println!(
-                        "[dfn] keep this window open: it re-adds the button after every reload. Press Ctrl+C to stop."
-                    );
-                    last_note.clear();
-                    // Block until Discord goes away (or Ctrl+C exits the process).
-                    let reason = pump(&mut cdp, &running);
-                    if !running.load(Ordering::SeqCst) {
-                        break;
+            Ok(mut cdp) => {
+                let installed = {
+                    let source = make_source();
+                    install(&mut cdp, &source)
+                };
+                win::trim_working_set();
+                match installed {
+                    Ok(state) => {
+                        if background {
+                            dev_log(&format!("ready ({state}) on 127.0.0.1:{port}"));
+                        } else {
+                            println!(
+                                "[dfn] ready ({state}) — DFN button injected (debug port: 127.0.0.1:{port}, loopback only)."
+                            );
+                            println!(
+                                "[dfn] keep this window open: it re-adds the button after every reload. Press Ctrl+C or run `dfn stop` to stop."
+                            );
+                        }
+                        last_note.clear();
+                        let reason = pump(&mut cdp, &running);
+                        if !running.load(Ordering::SeqCst) || win::stop_requested() {
+                            break;
+                        }
+                        if background {
+                            dev_log(&format!("connection to Discord ended ({reason}); reconnecting…"));
+                        } else {
+                            say(&mut last_note, format!("connection to Discord ended ({reason}); reconnecting…"));
+                        }
                     }
-                    say(&mut last_note, format!("connection to Discord ended ({reason}); reconnecting…"));
+                    Err(e) => {
+                        if background {
+                            dev_log(&format!("injection failed: {e}; retrying…"));
+                        } else {
+                            say(&mut last_note, format!("injection failed: {e}; retrying…"));
+                        }
+                    }
                 }
-                Err(e) => say(&mut last_note, format!("injection failed: {e}; retrying…")),
-            },
+            }
             Err(e) => {
-                if relaunch && can_relaunch(port) && last_relaunch.map_or(true, |t| t.elapsed() > Duration::from_secs(30)) {
+                // Background mode watches Discord: if Discord isn't running,
+                // wait for it to start instead of launching it on our own.
+                if background && !discord_running() {
+                    if last_relaunch.map_or(false, |t| t.elapsed() > Duration::from_secs(30)) {
+                        last_relaunch = None;
+                    }
+                    last_note.clear();
+                    dev_log("Discord is not running; waiting for it to start…");
+                } else if relaunch
+                    && can_relaunch(port)
+                    && last_relaunch.map_or(true, |t| t.elapsed() > Duration::from_secs(30))
+                {
                     last_relaunch = Some(Instant::now());
-                    // Unless the user pinned a port, let Chromium pick a free
-                    // loopback port so nothing can guess 9222.
                     let launch_port = explicit_port.unwrap_or(0);
                     let where_to = if launch_port == 0 {
                         "a private loopback port".to_string()
                     } else {
                         format!("127.0.0.1:{launch_port}")
                     };
-                    say(&mut last_note, format!("{e} — relaunching Discord with debugging on {where_to}…"));
+                    if background {
+                        dev_log(&format!("{e} — relaunching Discord with debugging on {where_to}…"));
+                    } else {
+                        say(&mut last_note, format!("{e} — relaunching Discord with debugging on {where_to}…"));
+                    }
                     match relaunch_discord(launch_port) {
                         Ok(actual) => {
                             port = actual;
                             last_note.clear();
+                            dev_log(&format!("Discord is listening on 127.0.0.1:{port}"));
                             continue;
                         }
-                        Err(msg) => say(&mut last_note, format!("could not relaunch Discord automatically: {msg}")),
+                        Err(msg) => {
+                            if background {
+                                dev_log(&format!("could not relaunch Discord automatically: {msg}"));
+                            } else {
+                                say(&mut last_note, format!("could not relaunch Discord automatically: {msg}"));
+                            }
+                        }
                     }
+                } else if background {
+                    dev_log(&e);
                 } else {
                     say(&mut last_note, e);
                 }
             }
         }
+        if background {
+            win::trim_working_set();
+        }
         sleep_interruptible(Duration::from_millis(1500), &running);
+    }
+
+    if win::stop_requested() {
+        if RESTORE_ON_EXIT.load(Ordering::SeqCst) && discord_running() {
+            match restart_discord_normal() {
+                Ok(()) => {
+                    if !background {
+                        println!("[dfn] Discord restarted normally — button, picker and debug port are gone.");
+                    }
+                }
+                Err(e) => {
+                    if !background {
+                        eprintln!("[dfn] could not restart Discord automatically ({e}); run `dfn --restore` or restart Discord by hand.");
+                    }
+                }
+            }
+        } else if !RESTORE_ON_EXIT.load(Ordering::SeqCst) && !background {
+            println!("[dfn] stopped. Debug port left open (`--no-restore`); run `dfn --restore` to close it.");
+        }
     }
 }
 
@@ -218,6 +591,185 @@ fn install_ctrl_handler() {
     // The default SIGINT behaviour already terminates the process.
 }
 
+// ---------------------------------------------------------------------------
+// Tiny Win32 helpers (console hide, single instance, stop event, trim RAM)
+// ---------------------------------------------------------------------------
+
+mod win {
+    #[cfg(windows)]
+    mod imp {
+        use std::sync::atomic::{AtomicIsize, Ordering};
+
+        type Handle = *mut core::ffi::c_void;
+        static STOP_EVENT: AtomicIsize = AtomicIsize::new(0);
+
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetStdHandle(n_std_handle: u32) -> Handle;
+            fn GetConsoleMode(handle: Handle, mode: *mut u32) -> i32;
+            fn SetConsoleMode(handle: Handle, mode: u32) -> i32;
+            fn GetConsoleWindow() -> Handle;
+            fn ShowWindow(hwnd: Handle, cmd: i32) -> i32;
+            fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
+            fn SetLastError(code: u32);
+            fn GetLastError() -> u32;
+            fn CreateMutexW(attrs: *mut core::ffi::c_void, initial: i32, name: *const u16) -> Handle;
+            fn CloseHandle(handle: Handle) -> i32;
+            fn CreateEventW(attrs: *mut core::ffi::c_void, manual: i32, initial: i32, name: *const u16) -> Handle;
+            fn OpenEventW(access: u32, inherit: i32, name: *const u16) -> Handle;
+            fn SetEvent(handle: Handle) -> i32;
+            fn WaitForSingleObject(handle: Handle, ms: u32) -> u32;
+            fn GetCurrentProcess() -> Handle;
+            fn SetProcessWorkingSetSize(handle: Handle, min: usize, max: usize) -> i32;
+        }
+
+        fn wide(s: &str) -> Vec<u16> {
+            s.encode_utf16().chain(std::iter::once(0)).collect()
+        }
+
+        pub(super) fn enable_vt() -> bool {
+            let h = unsafe { GetStdHandle((-11i32) as u32) };
+            if h.is_null() || h as isize == -1 {
+                return false;
+            }
+            let mut mode: u32 = 0;
+            if unsafe { GetConsoleMode(h, &mut mode) } == 0 {
+                return false;
+            }
+            unsafe { SetConsoleMode(h, mode | 0x0004) != 0 }
+        }
+
+        pub(super) fn hide_own_console_if_alone() {
+            let hwnd = unsafe { GetConsoleWindow() };
+            if hwnd.is_null() {
+                return;
+            }
+            let mut pids = [0u32; 2];
+            let count = unsafe { GetConsoleProcessList(pids.as_mut_ptr(), 2) };
+            if count == 1 {
+                unsafe {
+                    ShowWindow(hwnd, 0);
+                }
+            }
+        }
+
+        pub(super) struct InstanceGuard(Handle);
+        impl Drop for InstanceGuard {
+            fn drop(&mut self) {
+                if !self.0.is_null() {
+                    unsafe {
+                        CloseHandle(self.0);
+                    }
+                }
+            }
+        }
+
+        pub(super) fn acquire_single_instance() -> Result<Option<InstanceGuard>, String> {
+            let name = wide("Local\\DFN_SingleInstance_v1");
+            unsafe {
+                SetLastError(0);
+                let h = CreateMutexW(std::ptr::null_mut(), 0, name.as_ptr());
+                if h.is_null() {
+                    return Err(std::io::Error::last_os_error().to_string());
+                }
+                if GetLastError() == 183 {
+                    CloseHandle(h);
+                    return Ok(None);
+                }
+                Ok(Some(InstanceGuard(h)))
+            }
+        }
+
+        pub(super) fn create_stop_event() {
+            let name = wide("Local\\DFN_Stop_v1");
+            let h = unsafe { CreateEventW(std::ptr::null_mut(), 1, 0, name.as_ptr()) };
+            if !h.is_null() {
+                STOP_EVENT.store(h as isize, Ordering::SeqCst);
+            }
+        }
+
+        pub(super) fn stop_requested() -> bool {
+            let h = STOP_EVENT.load(Ordering::SeqCst);
+            if h == 0 {
+                return false;
+            }
+            unsafe { WaitForSingleObject(h as Handle, 0) == 0 }
+        }
+
+        pub(super) fn request_stop() -> bool {
+            let name = wide("Local\\DFN_Stop_v1");
+            unsafe {
+                let h = OpenEventW(0x0002, 0, name.as_ptr());
+                if h.is_null() {
+                    return false;
+                }
+                let ok = SetEvent(h) != 0;
+                CloseHandle(h);
+                ok
+            }
+        }
+
+        pub(super) fn trim_working_set() {
+            unsafe {
+                SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    mod imp {
+        pub(super) fn enable_vt() -> bool {
+            true
+        }
+        pub(super) fn hide_own_console_if_alone() {}
+        pub(super) struct InstanceGuard;
+        pub(super) fn acquire_single_instance() -> Result<Option<InstanceGuard>, String> {
+            Ok(Some(InstanceGuard))
+        }
+        pub(super) fn create_stop_event() {}
+        pub(super) fn stop_requested() -> bool {
+            false
+        }
+        pub(super) fn request_stop() -> bool {
+            false
+        }
+        pub(super) fn trim_working_set() {}
+    }
+
+    pub fn enable_vt() -> bool {
+        imp::enable_vt()
+    }
+    pub fn hide_own_console_if_alone() {
+        imp::hide_own_console_if_alone()
+    }
+    pub fn stop_requested() -> bool {
+        imp::stop_requested()
+    }
+    pub fn request_stop() -> bool {
+        imp::request_stop()
+    }
+    pub fn trim_working_set() {
+        imp::trim_working_set()
+    }
+    pub fn create_stop_event() {
+        imp::create_stop_event()
+    }
+
+    pub struct InstanceGuard(#[allow(dead_code)] imp::InstanceGuard);
+    pub struct StopEvent;
+
+    pub fn acquire_single_instance() -> Result<Option<InstanceGuard>, String> {
+        imp::acquire_single_instance().map(|g| g.map(InstanceGuard))
+    }
+
+    impl StopEvent {
+        pub fn create() -> Self {
+            create_stop_event();
+            StopEvent
+        }
+    }
+}
+
 fn say(last: &mut String, msg: String) {
     if *last != msg {
         println!("[dfn] {msg}");
@@ -225,19 +777,20 @@ fn say(last: &mut String, msg: String) {
     }
 }
 
-fn print_banner() {
-    println!("DFN — Discord Animated Emoji (Free) {}", env!("CARGO_PKG_VERSION"));
-    println!("  Debug port  : loopback only (127.0.0.1, never the LAN)");
-    println!("  Vault       : {VAULT_URL}");
-    println!();
-}
-
 fn print_help() {
     println!(
         "DFN — Discord Animated Emoji (Free) {}
 
 USAGE:
-  dfn [OPTIONS]
+  dfn                          Open the coloured DFN UI and attach to Discord
+  dfn start [OPTIONS]          Same as `dfn`
+  dfn stop                     Stop the running DFN (foreground or background)
+                               and restart Discord normally
+  dfn developer mode [on|off]  Toggle developer mode (shows a warning; verbose
+                               diagnostics only — auto-send stays OFF)
+  dfn developer-mode [on|off]  Same as `dfn developer mode`
+  dfn help                     Show this help
+  dfn version                  Show the version
 
 OPTIONS:
   --port <PORT>     Attach to / relaunch Discord on this debugging port
@@ -245,9 +798,13 @@ OPTIONS:
                     relaunch on a random loopback port)
   --relaunch        If Discord isn't listening, restart it with debugging on (default)
   --no-relaunch     Never touch Discord; just wait for it to become reachable
+  --background      Run hidden in the background (used by Windows startup);
+                    only one DFN process can run at a time
   --remove          Remove the DFN button from the running Discord and exit
   --restore         Restart Discord normally (closes the debugging port) and exit
   --no-restore      When DFN stops, leave Discord running with debugging on
+  --yes             Skip the interactive first-run acknowledgement
+  --no-color        Disable ANSI colours in the terminal
   -h, --help        Show this help
   -V, --version     Show the version
 
@@ -283,7 +840,7 @@ fn make_source() -> String {
 
 fn sleep_interruptible(dur: Duration, running: &AtomicBool) {
     let start = Instant::now();
-    while running.load(Ordering::SeqCst) && start.elapsed() < dur {
+    while running.load(Ordering::SeqCst) && !win::stop_requested() && start.elapsed() < dur {
         std::thread::sleep(Duration::from_millis(100));
     }
 }
@@ -564,6 +1121,57 @@ mod discord_app {
 
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
+
+    #[repr(C)]
+    struct ProcessEntry32W {
+        dw_size: u32,
+        cnt_usage: u32,
+        th32_process_id: u32,
+        th32_default_heap_id: usize,
+        th32_module_id: u32,
+        cnt_threads: u32,
+        th32_parent_process_id: u32,
+        pc_pri_class_base: i32,
+        dw_flags: u32,
+        sz_exe_file: [u16; 260],
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> *mut std::ffi::c_void;
+        fn Process32FirstW(snapshot: *mut std::ffi::c_void, entry: *mut ProcessEntry32W) -> i32;
+        fn Process32NextW(snapshot: *mut std::ffi::c_void, entry: *mut ProcessEntry32W) -> i32;
+        fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+    }
+
+    fn process_running(image_lower: &str) -> bool {
+        let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+        if snap.is_null() || snap as isize == -1 {
+            return false;
+        }
+        let mut entry: ProcessEntry32W = unsafe { std::mem::zeroed() };
+        entry.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
+        let mut found = false;
+        let mut ok = unsafe { Process32FirstW(snap, &mut entry) } != 0;
+        while ok {
+            let len = entry.sz_exe_file.iter().position(|&c| c == 0).unwrap_or(entry.sz_exe_file.len());
+            let name = String::from_utf16_lossy(&entry.sz_exe_file[..len]).to_ascii_lowercase();
+            if name == image_lower {
+                found = true;
+                break;
+            }
+            ok = unsafe { Process32NextW(snap, &mut entry) } != 0;
+        }
+        unsafe {
+            CloseHandle(snap);
+        }
+        found
+    }
+
+    pub fn any_running() -> bool {
+        process_running("discord.exe") || process_running("discordptb.exe") || process_running("discordcanary.exe")
+    }
 
     fn find() -> Result<(PathBuf, &'static str), String> {
         let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
@@ -720,6 +1328,16 @@ fn relaunch_discord(port: u16) -> Result<u16, String> {
 #[cfg(windows)]
 fn restart_discord_normal() -> Result<(), String> {
     discord_app::restart_normal()
+}
+
+#[cfg(windows)]
+fn discord_running() -> bool {
+    discord_app::any_running()
+}
+
+#[cfg(not(windows))]
+fn discord_running() -> bool {
+    false
 }
 
 #[cfg(windows)]

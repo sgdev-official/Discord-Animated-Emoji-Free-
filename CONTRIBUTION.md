@@ -40,6 +40,7 @@ By contributing you agree that your work is dual-licensed under the project's [M
 ```powershell
 cd hook
 cargo build --release
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\embed-icon.ps1 -Exe .\target\release\dfn.exe -Ico .\assets\dfn.ico
 .\target\release\dfn.exe --version
 .\target\release\dfn.exe --help
 # then double-click or run:
@@ -132,15 +133,16 @@ To cut a release (maintainers):
    ```powershell
    cd hook
    cargo build --release --locked
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\embed-icon.ps1 -Exe .\target\release\dfn.exe -Ico .\assets\dfn.ico
    .\target\release\dfn.exe --version
    .\target\release\dfn.exe --help | Select-Object -First 6
    Copy-Item target\release\dfn.exe dist\dfn.exe -Force
    ```
 4. Commit everything and push `main`. Wait for the **build** workflow to pass.
-5. Tag and push a tag that matches the Cargo version, e.g. `v0.2.0`:
+5. Tag and push a tag that matches the Cargo version, e.g. `v0.3.0`:
    ```powershell
-   git tag -a v0.2.0 -m "DFN 0.2.0 — Discord Animated Emoji (Free)"
-   git push origin v0.2.0
+   git tag -a v0.3.0 -m "DFN 0.3.0 — Discord Animated Emoji (Free)"
+   git push origin v0.3.0
    ```
 6. The **release** workflow (`.github/workflows/release.yml`) checks that the tag matches `Cargo.toml`, builds on `windows-latest`, smoke-tests the exe, and publishes a GitHub Release with:
    - `dfn-windows-x64.exe` — portable, single-file exe (no installer),

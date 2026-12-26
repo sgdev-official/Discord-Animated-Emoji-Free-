@@ -65,7 +65,7 @@ The emoji dataset (`hook/assets/emoji-data.json`) is baked into the Rust binary 
 
 ### 4.1 Startup and option parsing
 
-`main()` accepts `--port`, `--relaunch` / `--no-relaunch`, `--remove`, `--restore`, `--no-restore`, `-h/--help`, and `-V/--version`. Without `--port`, the port is resolved in this order:
+`main()` accepts `start`/`run`, `stop`, `developer mode [on|off]` (also `developer-mode`, `dev-mode`, `devmode`, `dev`), `help`, `version`, and the flags `--port`, `--relaunch` / `--no-relaunch`, `--remove`, `--restore`, `--no-restore`, `--background`, `--yes`, `--no-color`, `-h/--help`, and `-V/--version`. `stop`, `help`, `version`, and `developer mode` return before any Discord or single-instance work. Without `--port`, the port is resolved in this order:
 
 1. If something already listens on `127.0.0.1:9222` (e.g. Discord started manually with that port), use `9222`.
 2. Otherwise read the first line of `%APPDATA%\discord\DevToolsActivePort` (or the PTB/Canary equivalent), which Chromium writes with the loopback port it actually bound, and use that if it is listening.
@@ -86,6 +86,7 @@ Two related paths reuse the same launcher code:
 
 - `--restore`: kill Discord and start it again with **no debug flags**, then exit.
 - Ctrl+C / console close: the `SetConsoleCtrlHandler` callback (`on_ctrl`) calls the normal restart before exiting, unless `--no-restore` was given. This is what closes the port when the user stops DFN.
+- `dfn stop`: sets the manual-reset event `Local\DFN_Stop_v1`. The running foreground or background loop notices it within 100 ms, leaves the loop, and runs the same normal restart unless `--no-restore` was given. It works without a console window, which is what lets the installer and user stop the hidden background copy cleanly.
 
 ### 4.3 Attaching over CDP
 
@@ -111,9 +112,20 @@ While attached, `main()` blocks in `pump()`, reading WebSocket frames and answer
 
 `--remove` connects once, sets `window.__dfnDisabled = true` and calls `window.__dfn.remove()`. The flag makes any other live DFN instance back off; a fresh launch clears it and re-injects.
 
-**Threading model:** single-threaded, blocking. The only asynchronous input is the Windows console control handler, which restores Discord and exits. There are no background threads, no timers beyond plain sleeps, and no persistent state on disk.
+**Threading model:** single-threaded, blocking. The only asynchronous input is the Windows console control handler, which restores Discord and exits. There are no background threads, no timers beyond plain sleeps, and no persistent state beyond small markers under `%LOCALAPPDATA%\DFN\` (`first-run.seen`, `developer-mode.on`).
 
-### 4.5 Dependencies
+### 4.5 Terminal UI, single instance, background start and icon
+
+- **Terminal output:** `Style` enables ANSI truecolour only when stdout is a terminal, `NO_COLOR` is unset, and `--no-color` was not passed. On Windows it turns on `ENABLE_VIRTUAL_TERMINAL_PROCESSING` first. The DFN ASCII logo uses a six-step gold → pink → violet gradient, followed by the version and the short ToS / no-auto-send warning.
+- **First-run gate:** the first interactive foreground run on a machine without `%LOCALAPPDATA%\DFN\first-run.seen` prints a red-bordered warning (ToS risk, local debug-port exposure, no token reading/patching, no auto-send) and blocks on Enter before any Discord, CDP, or single-instance work. Non-interactive stdin, `--yes`, `--background`, `--remove`, and `--restore` skip the prompt. Acknowledging writes the marker.
+- **Developer mode:** `dfn developer mode [on|off]` toggles `%LOCALAPPDATA%\DFN\developer-mode.on`, prints the coloured logo and a red **DEVELOPER MODE ON** warning, and only turns on verbose `[dfn:dev]` diagnostic lines (port resolved, relaunch attempts, reconnect reasons, ready state). Auto-send and synthetic Enter do not exist in the binary at all, so developer mode cannot enable them.
+- **Single instance:** after the remove/restore exits, `main()` creates the named mutex `Local\DFN_SingleInstance_v1`. If it already exists (`ERROR_ALREADY_EXISTS`), the new process prints "DFN is already running (one process only)" in foreground mode or exits silently in `--background` mode. The mutex handle is held for the process lifetime.
+- **Background mode:** `--background` hides its own console window via `ShowWindow(SW_HIDE)` only when `GetConsoleProcessList` reports that DFN owns the console (so it never hides a user's terminal). While Discord is absent it waits; when Discord is running without a reachable debug port it uses the normal relaunch path (at most once per 30 s), attaches, injects, and stays. After each loop it calls `SetProcessWorkingSetSize(..., -1, -1)` to trim its working set. `dfn stop` ends it and restores Discord normally.
+- **Autostart:** the installer writes a Startup-folder shortcut `DFN.lnk` with target `dfn.exe`, arguments `--background --no-color`, and `WindowStyle = 7` (minimized). At sign-in Windows starts the single hidden background process; the Startup shortcut does not create a second process because of the mutex. Uninstall removes the shortcut (and a legacy `HKCU\...\Run` value named `DFN` if present).
+- **PATH:** the installer appends `%LOCALAPPDATA%\Programs\DFN` (or the custom `-InstallDir`) to the user's `Path` under `HKCU\Environment` as a `REG_EXPAND_SZ` value, preserving other entries, and broadcasts `WM_SETTINGCHANGE`. `dfn` in a new terminal therefore runs the same exe in the current console window. Uninstall removes that entry (and the legacy install folder entry).
+- **Icon:** `hook/assets/dfn.ico` (16–256 px PNG frames) is generated by `hook/tools/make-icon.mjs` from a procedural Drawing of the DFN happy-face mark. `hook/tools/embed-icon.ps1` calls `BeginUpdateResource` / `UpdateResource` / `EndUpdateResource` to add RT_ICON frames (IDs 1..7, language 0x0409) and RT_GROUP_ICON ID 1 to the built exe, requiring neither `rc.exe` nor `windres`. CI runs it after every release build; Task Manager and shortcuts read the icon from the exe.
+
+### 4.6 Dependencies
 
 `serde_json` for CDP JSON, `tungstenite` for WebSocket, and `std` for everything else (TCP, process management, timers). Built with Cargo, edition 2021.
 
@@ -227,9 +239,9 @@ These are the assumptions about Discord's DOM. If Discord changes, this table is
 
 ## 10. Build, CI and release
 
-- **Local build:** `cargo +stable-x86_64-pc-windows-gnu build --release` (or default MSVC toolchain) inside `hook/`. CI uses `cargo build --release --locked` on `windows-latest`.
-- **CI (`build.yml`):** runs on pushes touching `hook/**` or the workflow itself, builds, smoke-tests `--version` and `--help`, and uploads the exe as the `dfn-windows-x64` artifact.
-- **CD (`release.yml`):** triggered by pushing a `v*` tag whose name matches `Cargo.toml`'s version. It builds, smoke-tests, stages `dfn-windows-x64.exe` plus `SHA256SUMS.txt`, and publishes a GitHub Release with those assets via the `gh` CLI and `GITHUB_TOKEN` (`contents: write`).
+- **Local build:** `cargo +stable-x86_64-pc-windows-gnu build --release` (or default MSVC toolchain) inside `hook/`, then `powershell -NoProfile -ExecutionPolicy Bypass -File tools\embed-icon.ps1 -Exe target\release\dfn.exe -Ico assets\dfn.ico` to attach the icon. CI uses `cargo build --release --locked` plus the same script on `windows-latest`.
+- **CI (`build.yml`):** runs on pushes touching `hook/**` or the workflow itself, builds, embeds the icon, smoke-tests `--version`, `--help`, and that `ExtractAssociatedIcon` finds the icon, then uploads the exe as the `dfn-windows-x64` artifact.
+- **CD (`release.yml`):** triggered by pushing a `v*` tag whose name matches `Cargo.toml`'s version. It builds, embeds the icon, smoke-tests (including the icon), stages `dfn-windows-x64.exe` plus `SHA256SUMS.txt`, and publishes a GitHub Release with those assets via the `gh` CLI and `GITHUB_TOKEN` (`contents: write`).
 
 ## 11. Known constraints and future work
 

@@ -7,8 +7,9 @@
     irm https://dfn.sgdev.is-a.bot/install.ps1 | iex
 
   Downloads the latest portable exe and SHA256SUMS.txt from GitHub Releases,
-  verifies the checksum, installs to %LOCALAPPDATA%\Programs\DFN, creates Start
-  Menu and Desktop shortcuts, and launches DFN.
+  verifies the checksum, installs to %LOCALAPPDATA%\Programs\DFN, adds `dfn` to
+  your user PATH, creates Start Menu and Desktop shortcuts, registers DFN to
+  start hidden in the background when you sign in, and launches DFN.
 
 .PARAMETER Version
   Release to install: "latest" (default) or a tag such as "v0.2.0".
@@ -22,8 +23,14 @@
 .PARAMETER NoShortcuts
   Do not create Start Menu or Desktop shortcuts.
 
+.PARAMETER NoAutostart
+  Do not register DFN to start hidden in the background when you sign in.
+
+.PARAMETER NoPath
+  Do not add the install folder to your user PATH (the `dfn` command).
+
 .PARAMETER Uninstall
-  Stop DFN, restore Discord, and remove files and shortcuts.
+  Stop DFN, restore Discord, and remove files, shortcuts, autostart and PATH entry.
 
 .PARAMETER NoRestore
   With -Uninstall: skip running "dfn.exe --restore".
@@ -33,6 +40,8 @@ param(
   [string]$InstallDir = '',
   [switch]$NoLaunch,
   [switch]$NoShortcuts,
+  [switch]$NoAutostart,
+  [switch]$NoPath,
   [switch]$Uninstall,
   [switch]$NoRestore
 )
@@ -45,6 +54,7 @@ $script:Site = 'https://dfn.sgdev.is-a.bot'
 $script:AssetName = 'dfn-windows-x64.exe'
 $script:InstalledName = 'dfn.exe'
 $script:ShortcutName = 'DFN.lnk'
+$script:AutostartName = 'DFN.lnk'
 $script:StartFolderName = 'DFN'
 $script:LegacyInstallRoot = Join-Path $env:LOCALAPPDATA 'Programs\FreeNitroEmoji'
 
@@ -71,6 +81,120 @@ function Get-DesktopDir {
   $d = [Environment]::GetFolderPath('Desktop')
   if ([string]::IsNullOrWhiteSpace($d)) { $d = Join-Path $env:USERPROFILE 'Desktop' }
   return $d
+}
+
+function Get-StartupDir {
+  $d = [Environment]::GetFolderPath('Startup')
+  if ([string]::IsNullOrWhiteSpace($d)) {
+    $d = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
+  }
+  return $d
+}
+
+function Send-EnvironmentChanged {
+  try {
+    if (-not ('DfnEnvBroadcast' -as [type])) {
+      Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class DfnEnvBroadcast {
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, string lParam, uint flags, uint timeout, out UIntPtr result);
+}
+'@
+    }
+    $result = [UIntPtr]::Zero
+    [void][DfnEnvBroadcast]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'Environment', 0x0002, 1500, [ref]$result)
+  } catch { }
+}
+
+function Get-UserPathRaw {
+  $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $false)
+  if ($null -eq $k) { return '' }
+  try {
+    return [string]$k.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+  } finally {
+    $k.Close()
+  }
+}
+
+function Set-UserPathRaw {
+  param([string]$Value)
+  $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+  if ($null -eq $k) { $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment') }
+  try {
+    $k.SetValue('Path', $Value, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+  } finally {
+    $k.Close()
+  }
+}
+
+function Get-UserPathEntries {
+  $raw = Get-UserPathRaw
+  if ([string]::IsNullOrWhiteSpace($raw)) { return @() }
+  return @($raw -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+}
+
+function Test-PathEntryEqual {
+  param([string]$A, [string]$B)
+  if ([string]::IsNullOrWhiteSpace($A) -or [string]::IsNullOrWhiteSpace($B)) { return $false }
+  $na = $A.Trim().TrimEnd('\')
+  $nb = $B.Trim().TrimEnd('\')
+  return [string]::Equals($na, $nb, [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Add-UserPath {
+  param([string]$Dir)
+  $entries = @(Get-UserPathEntries)
+  foreach ($e in $entries) {
+    if (Test-PathEntryEqual $e $Dir) { return $false }
+  }
+  $new = @($entries + @($Dir)) -join ';'
+  Set-UserPathRaw $new
+  Send-EnvironmentChanged
+  return $true
+}
+
+function Remove-UserPath {
+  param([string]$Dir, [string]$ExtraDir = '')
+  $entries = @(Get-UserPathEntries)
+  $keep = @()
+  $changed = $false
+  foreach ($e in $entries) {
+    if ((Test-PathEntryEqual $e $Dir) -or ($ExtraDir -and (Test-PathEntryEqual $e $ExtraDir))) {
+      $changed = $true
+      continue
+    }
+    $keep += $e
+  }
+  if ($changed) {
+    Set-UserPathRaw ($keep -join ';')
+    Send-EnvironmentChanged
+  }
+  return $changed
+}
+
+function Install-Autostart {
+  $startup = Get-StartupDir
+  New-Item -ItemType Directory -Path $startup -Force | Out-Null
+  $lnk = Join-Path $startup $script:AutostartName
+  New-ShortcutFile -LnkPath $lnk -TargetPath $script:InstalledExe -Arguments '--background --no-color' -Description 'DFN background helper - attaches to Discord automatically' -IconPath $script:InstalledExe -WindowStyle 7
+}
+
+function Remove-Autostart {
+  $lnk = Join-Path (Get-StartupDir) $script:AutostartName
+  if (Test-Path -LiteralPath $lnk) {
+    try { Remove-Item -LiteralPath $lnk -Force -ErrorAction Stop } catch { }
+  }
+  # Clean up a Run-key entry if one was ever created by an older build.
+  try {
+    $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    if (Test-Path -LiteralPath $runKey) {
+      if ($null -ne (Get-ItemProperty -LiteralPath $runKey -Name 'DFN' -ErrorAction SilentlyContinue)) {
+        Remove-ItemProperty -LiteralPath $runKey -Name 'DFN' -ErrorAction SilentlyContinue
+      }
+    }
+  } catch { }
 }
 
 function Get-RunningDfn {
@@ -111,7 +235,8 @@ function New-ShortcutFile {
     [string]$TargetPath,
     [string]$Arguments = '',
     [string]$Description = '',
-    [string]$IconPath = ''
+    [string]$IconPath = '',
+    [int]$WindowStyle = 1
   )
   $shell = New-Object -ComObject WScript.Shell
   $sc = $shell.CreateShortcut($LnkPath)
@@ -120,6 +245,7 @@ function New-ShortcutFile {
   $sc.WorkingDirectory = $script:InstallRoot
   if ($Description) { $sc.Description = $Description }
   if ($IconPath) { $sc.IconLocation = "$IconPath,0" }
+  $sc.WindowStyle = $WindowStyle
   $sc.Save()
 }
 
@@ -188,6 +314,9 @@ function Uninstall-Dfn {
 
   Remove-Shortcuts
   Remove-LegacyShortcuts
+  Remove-Autostart
+  $pathChanged = Remove-UserPath -Dir $script:InstallRoot -ExtraDir $script:LegacyInstallRoot
+  if ($pathChanged) { Write-Host '[ok]  Removed the DFN PATH entry.' -ForegroundColor Green }
   if (-not (Remove-DirectoryWithRetry $script:InstallRoot)) {
     throw "Could not remove $($script:InstallRoot). Close any running dfn.exe window and try again."
   }
@@ -224,9 +353,9 @@ function Install-Dfn {
     $sumFile = Join-Path $tmp 'SHA256SUMS.txt'
     $exeFile = Join-Path $tmp $script:AssetName
 
-    Write-Host '[1/4] Downloading checksum...'
+    Write-Host '[1/5] Downloading checksum...'
     Save-Url "$base/SHA256SUMS.txt" $sumFile
-    Write-Host '[2/4] Downloading portable exe...'
+    Write-Host '[2/5] Downloading portable exe...'
     Save-Url "$base/$($script:AssetName)" $exeFile
 
     $sumText = [IO.File]::ReadAllText($sumFile)
@@ -249,13 +378,13 @@ function Install-Dfn {
 
     $procs = @(Get-RunningDfn)
     if ($procs.Count -gt 0) {
-      Write-Host '[3/4] Stopping the running DFN so the exe can be replaced...'
+      Write-Host '[3/5] Stopping the running DFN so the exe can be replaced...'
       foreach ($proc in $procs) {
         try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch { }
       }
       Start-Sleep -Milliseconds 800
     } else {
-      Write-Host '[3/4] Installing files...'
+      Write-Host '[3/5] Installing files...'
     }
     New-Item -ItemType Directory -Path $script:InstallRoot -Force | Out-Null
     try {
@@ -266,7 +395,7 @@ function Install-Dfn {
     Write-Host "[ok]  Installed exe: $($script:InstalledExe)" -ForegroundColor Green
 
     if (-not $NoShortcuts) {
-      Write-Host '[4/4] Creating shortcuts...'
+      Write-Host '[4/5] Creating shortcuts...'
       $startDir = Get-StartMenuDir
       New-Item -ItemType Directory -Path $startDir -Force | Out-Null
       New-ShortcutFile -LnkPath (Join-Path $startDir $script:ShortcutName) -TargetPath $script:InstalledExe -Description 'Launch DFN - Discord Animated Emoji (Free). Keep its window open; Ctrl+C restores Discord.' -IconPath $script:InstalledExe
@@ -282,7 +411,34 @@ function Install-Dfn {
       # Clean up shortcuts left by the old Free Nitro Emoji installer.
       Remove-LegacyShortcuts
     } else {
-      Write-Host '[4/4] Skipping shortcuts (-NoShortcuts).'
+      Write-Host '[4/5] Skipping shortcuts (-NoShortcuts).'
+    }
+
+    Write-Host '[5/5] Setting up the `dfn` command and background start...'
+    if ($NoPath) {
+      Write-Host '[ok]  Skipped PATH (-NoPath).' -ForegroundColor Green
+    } else {
+      try {
+        $added = Add-UserPath -Dir $script:InstallRoot
+        if ($added) {
+          Write-Host "[ok]  Added to your user PATH: $($script:InstallRoot) (open a new terminal and type: dfn)" -ForegroundColor Green
+        } else {
+          Write-Host "[ok]  Already on your user PATH: $($script:InstallRoot) (type: dfn)" -ForegroundColor Green
+        }
+      } catch {
+        Write-Host "[dfn] Could not update PATH automatically: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host "[dfn] Add this folder to PATH yourself: $($script:InstallRoot)" -ForegroundColor Yellow
+      }
+    }
+    if ($NoAutostart) {
+      Write-Host '[ok]  Skipped background start at sign-in (-NoAutostart).' -ForegroundColor Green
+    } else {
+      try {
+        Install-Autostart
+        Write-Host '[ok]  DFN will start hidden in the background at sign-in (one process only).' -ForegroundColor Green
+      } catch {
+        Write-Host "[dfn] Could not register background start at sign-in: $($_.Exception.Message)" -ForegroundColor Yellow
+      }
     }
 
     # Remove files left by the old installer name, if present and unused.
@@ -301,13 +457,15 @@ function Install-Dfn {
     } else {
       Write-Host ''
       Write-Host '[dfn] Starting DFN...' -ForegroundColor Cyan
-      Write-Host '      Discord will restart so DFN can attach.' -ForegroundColor Yellow
+      Write-Host '      A DFN window will open. On first run, read its warning and press Enter to continue.'
+      Write-Host '      Discord will restart so DFN can attach.'
       Write-Host '      Send any unsent Discord draft first next time.'
-      Write-Host '      Keep the DFN window open (minimise it). Press Ctrl+C when done to restore Discord and close the debug port.'
+      Write-Host '      Keep the DFN window open (minimise it). Press Ctrl+C or run `dfn stop` when done to restore Discord.'
       Start-Process -FilePath $script:InstalledExe -WorkingDirectory $script:InstallRoot | Out-Null
       Write-Host ''
-      Write-Host "[ok] Installed and launched $label." -ForegroundColor Green
-      Write-Host '     Look for the happy-face button beside GIF / Sticker / Emoji / Apps in Discord.'
+      Write-Host "[ok]  Installed and launched $label." -ForegroundColor Green
+      Write-Host '      Type `dfn` in a new terminal to open DFN (or see that it is already running).'
+      Write-Host '      Look for the happy-face button beside GIF / Sticker / Emoji / Apps in Discord.'
     }
   } finally {
     if (Test-Path -LiteralPath $tmp) {
